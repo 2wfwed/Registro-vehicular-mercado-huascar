@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="theme-color" content="#1a2540">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cochera">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Cochera Huáscar — Lima, Perú</title>
+<!-- jsPDF para generar PDF del ticket -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<!-- SheetJS para exportar Excel real -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<!-- Firebase SDK (compat) — Configura tu proyecto en la sección JS -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+:root{
+  --bg:#0a0f1e;--bg2:#0f1629;--bg3:#141d35;--panel:#1a2540;--panel2:#1f2d4a;
+  --border:#2a3a5c;--accent:#3b82f6;--accent2:#60a5fa;
+  --green:#22c55e;--green2:#86efac;--yellow:#f59e0b;--red:#ef4444;
+  --purple:#a855f7;--orange:#f97316;--teal:#14b8a6;
+  --text:#e2e8f0;--text2:#94a3b8;--text3:#64748b;
+  --r:12px;--r2:8px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Sora',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;background:
+  radial-gradient(ellipse 600px 400px at 20% 10%,rgba(59,130,246,.07)0%,transparent 70%),
+  radial-gradient(ellipse 400px 300px at 80% 80%,rgba(168,85,247,.05)0%,transparent 70%);
+  pointer-events:none;z-index:0}
+#app{position:relative;z-index:1}
+
+/* TOPBAR */
+.topbar{background:var(--panel);border-bottom:1px solid var(--border);padding:0 18px;height:58px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:100;backdrop-filter:blur(20px)}
+.logo{width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--purple));border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:17px;flex-shrink:0}
+.topbar-title{font-size:14px;font-weight:700}
+.topbar-sub{font-size:9px;color:var(--text3);margin-top:1px}
+.topbar-spacer{flex:1}
+.badge-live{display:flex;align-items:center;gap:5px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);padding:3px 9px;border-radius:20px;font-size:10px;color:var(--green)}
+.badge-live::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+.badge-sync{display:flex;align-items:center;gap:5px;padding:3px 9px;border-radius:20px;font-size:9px;font-weight:600;cursor:pointer;border:1px solid var(--border)}
+.badge-sync.on{background:rgba(20,184,166,.1);border-color:rgba(20,184,166,.3);color:var(--teal)}
+.badge-sync.off{background:rgba(100,116,139,.1);color:var(--text3)}
+.badge-sync.syncing{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.3);color:var(--yellow)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+#datetime{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--text2);white-space:nowrap}
+
+/* NAV */
+.nav{background:var(--bg2);border-bottom:1px solid var(--border);padding:0 14px;display:flex;gap:1px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.nav::-webkit-scrollbar{height:0}
+.nav-btn{padding:10px 13px;font-family:'Sora',sans-serif;font-size:11px;font-weight:500;color:var(--text3);background:none;border:none;cursor:pointer;position:relative;transition:color .2s;white-space:nowrap;flex-shrink:0}
+.nav-btn:hover{color:var(--text)}
+.nav-btn.active{color:var(--accent2)}
+.nav-btn.active::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--accent);border-radius:2px 2px 0 0}
+.notif{display:inline-flex;align-items:center;justify-content:center;background:var(--red);color:#fff;width:14px;height:14px;border-radius:50%;font-size:8px;font-weight:700;margin-left:4px}
+
+/* MAIN */
+.main{padding:18px;max-width:1400px;margin:0 auto}
+.page{display:none}
+.page.active{display:block}
+
+/* KPI */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:16px;position:relative;overflow:hidden;transition:transform .2s,border-color .2s}
+.kpi:hover{transform:translateY(-2px);border-color:var(--accent)}
+.kpi::before{content:'';position:absolute;top:0;right:0;width:50px;height:50px;border-radius:0 12px 0 50px;opacity:.08}
+.kpi.blue::before{background:var(--accent)}.kpi.green::before{background:var(--green)}
+.kpi.yellow::before{background:var(--yellow)}.kpi.purple::before{background:var(--purple)}
+.kpi.red::before{background:var(--red)}.kpi.orange::before{background:var(--orange)}
+.kpi-icon{font-size:19px;margin-bottom:7px}
+.kpi-value{font-size:21px;font-weight:800;font-family:'JetBrains Mono',monospace}
+.kpi-label{font-size:9px;color:var(--text3);margin-top:3px;text-transform:uppercase;letter-spacing:.4px}
+.kpi-sub{font-size:9px;color:var(--text3);margin-top:3px}
+
+/* CATEGORIAS */
+.cat-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+@media(max-width:500px){.cat-strip{grid-template-columns:repeat(2,1fr)}}
+.cat-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r2);padding:13px;text-align:center}
+.cat-letter{font-size:20px;font-weight:800;font-family:'JetBrains Mono',monospace;margin-bottom:3px}
+.cat-card.L .cat-letter{color:#f97316}.cat-card.M .cat-letter{color:#3b82f6}
+.cat-card.N .cat-letter{color:#a855f7}.cat-card.O .cat-letter{color:#14b8a6}
+.cat-name{font-size:8px;color:var(--text3);text-transform:uppercase;margin-bottom:5px}
+.cat-count{font-size:15px;font-weight:700;font-family:'JetBrains Mono',monospace}
+.cat-pct{font-size:8px;color:var(--text3);margin-top:2px}
+
+/* CHARTS */
+.chart-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:17px;margin-bottom:16px}
+.chart-title{font-size:11px;font-weight:600;margin-bottom:14px;color:var(--text2)}
+.bar-chart{display:flex;align-items:flex-end;gap:9px;height:110px}
+.bar-wrap{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;height:100%;justify-content:flex-end}
+.bar{width:100%;border-radius:5px 5px 0 0;min-height:3px;cursor:pointer;position:relative}
+.bar:hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--border);padding:3px 6px;border-radius:5px;font-size:9px;white-space:nowrap;z-index:10}
+.bar-label{font-size:8px;color:var(--text3);text-align:center}
+.bar-val{font-size:8px;font-weight:600;color:var(--text2)}
+.donut-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.legend{display:flex;flex-direction:column;gap:6px}
+.leg-item{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text2)}
+.leg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+@media(max-width:700px){.summary-grid{grid-template-columns:1fr}}
+
+/* TABLE */
+.table-wrap{overflow-x:auto;border-radius:var(--r);border:1px solid var(--border)}
+table{width:100%;border-collapse:collapse;font-size:11px}
+thead{background:var(--bg3)}
+th{padding:9px 11px;text-align:left;font-weight:600;font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:8px 11px;border-bottom:1px solid rgba(42,58,92,.4);color:var(--text);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(59,130,246,.04)}
+.mono{font-family:'JetBrains Mono',monospace;font-size:10px}
+
+/* BADGES */
+.badge{display:inline-flex;align-items:center;padding:2px 7px;border-radius:20px;font-size:9px;font-weight:600;white-space:nowrap}
+.badge.contado{background:rgba(34,197,94,.15);color:var(--green2)}
+.badge.yape{background:rgba(168,85,247,.15);color:#c084fc}
+.badge.credito{background:rgba(239,68,68,.15);color:#fca5a5}
+.badge.pagado{background:rgba(34,197,94,.2);color:var(--green);border:1px solid rgba(34,197,94,.4)}
+.badge.pendiente{background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid rgba(239,68,68,.3)}
+.badge.parcial{background:rgba(249,115,22,.15);color:#fdba74;border:1px solid rgba(249,115,22,.3)}
+.badge.catL{background:rgba(249,115,22,.15);color:#fb923c;font-weight:700}
+.badge.catM{background:rgba(59,130,246,.15);color:#60a5fa;font-weight:700}
+.badge.catN{background:rgba(168,85,247,.15);color:#c084fc;font-weight:700}
+.badge.catO{background:rgba(20,184,166,.15);color:#2dd4bf;font-weight:700}
+
+/* FORM */
+.form-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:20px;max-width:760px}
+.form-title{font-size:14px;font-weight:700;margin-bottom:16px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:580px){.form-grid{grid-template-columns:1fr}}
+.form-group{display:flex;flex-direction:column;gap:4px}
+.form-group.full{grid-column:1/-1}
+label{font-size:9px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.4px}
+label.req::after{content:' *';color:var(--red)}
+input,select{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r2);color:var(--text);font-family:'Sora',sans-serif;font-size:13px;padding:9px 11px;outline:none;transition:border-color .2s,box-shadow .2s;width:100%}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+input::placeholder{color:var(--text3)}
+input.err{border-color:var(--red)!important;box-shadow:0 0 0 2px rgba(239,68,68,.2)!important}
+select option{background:var(--bg3)}
+.field-err{font-size:9px;color:var(--red);margin-top:2px;min-height:13px}
+.form-actions{margin-top:16px;display:flex;gap:9px;flex-wrap:wrap}
+
+/* AUTOCOMPLETE */
+.ac-wrap{position:relative}
+.ac-drop{position:absolute;top:calc(100% + 3px);left:0;right:0;background:var(--panel2);border:1px solid var(--accent);border-radius:var(--r2);z-index:300;max-height:200px;overflow-y:auto;display:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.ac-item{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;cursor:pointer;font-size:12px;border-bottom:1px solid var(--border);transition:background .15s}
+.ac-item:last-child{border-bottom:none}
+.ac-item:hover,.ac-item.focused{background:rgba(59,130,246,.15)}
+.ac-tag{display:inline-flex;align-items:center;gap:4px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);border-radius:4px;padding:2px 6px;font-size:9px;font-weight:600;color:var(--accent2)}
+.ac-hint{font-size:9px;color:var(--text3);margin-top:3px;padding:0 2px}
+
+/* SEGMENTADORES */
+.seg-panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:14px;margin-bottom:14px}
+.seg-title{font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.seg-groups{display:flex;flex-direction:column;gap:9px}
+.seg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seg-lbl{font-size:9px;font-weight:600;color:var(--text2);min-width:60px;flex-shrink:0}
+.seg-pills{display:flex;gap:5px;flex-wrap:wrap}
+.seg-pill{background:var(--bg3);border:1px solid var(--border);border-radius:20px;padding:4px 11px;font-size:10px;font-weight:500;color:var(--text2);cursor:pointer;transition:all .15s;white-space:nowrap}
+.seg-pill:hover{border-color:var(--accent);color:var(--accent)}
+.seg-pill.active{background:rgba(59,130,246,.2);border-color:var(--accent);color:var(--accent2);font-weight:700}
+.seg-clear{font-size:9px;color:var(--text3);cursor:pointer;padding:4px 8px;border-radius:12px;border:1px dashed var(--border);transition:all .15s}
+.seg-clear:hover{color:var(--red);border-color:var(--red)}
+
+/* BTNS */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:var(--r2);font-family:'Sora',sans-serif;font-size:12px;font-weight:600;cursor:pointer;border:none;transition:all .2s}
+.btn-primary{background:var(--accent);color:#fff}.btn-primary:hover{background:#2563eb;transform:translateY(-1px)}
+.btn-ghost{background:transparent;color:var(--text2);border:1px solid var(--border)}.btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+.btn-danger{background:rgba(239,68,68,.15);color:#fca5a5;border:1px solid rgba(239,68,68,.3)}.btn-danger:hover{background:rgba(239,68,68,.25)}
+.btn-green{background:var(--green);color:#fff}.btn-green:hover{background:#16a34a;transform:translateY(-1px)}
+.btn-orange{background:var(--orange);color:#fff}.btn-orange:hover{background:#ea6c07;transform:translateY(-1px)}
+.btn-teal{background:var(--teal);color:#fff}.btn-teal:hover{background:#0d9488;transform:translateY(-1px)}
+.btn-wa{background:#25D366;color:#fff}.btn-wa:hover{background:#1ebe5a;transform:translateY(-1px)}
+.btn-pdf{background:#dc2626;color:#fff}.btn-pdf:hover{background:#b91c1c;transform:translateY(-1px)}
+.btn-sm{padding:4px 9px;font-size:10px}
+.btn-edit{background:rgba(249,115,22,.15);color:#fb923c;border:1px solid rgba(249,115,22,.3)}.btn-edit:hover{background:rgba(249,115,22,.25)}
+
+/* SEARCH */
+.search-bar{display:flex;gap:9px;margin-bottom:12px;flex-wrap:wrap}
+.search-input{flex:1;min-width:150px;background:var(--panel);border:1px solid var(--border);border-radius:var(--r2);color:var(--text);font-size:12px;padding:8px 11px;outline:none}
+.search-input:focus{border-color:var(--accent)}
+.sec-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:9px}
+.sec-title{font-size:14px;font-weight:700}
+
+/* BUSCAR / CREDITOS */
+.placa-search-box{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:18px;margin-bottom:18px}
+.placa-search-box h3{font-size:13px;font-weight:700;margin-bottom:11px}
+.placa-search-row{display:flex;gap:8px;flex-wrap:wrap}
+.placa-search-row input{flex:1;min-width:140px;max-width:250px;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:2px;font-size:14px}
+.vcard{background:var(--panel2);border:1px solid var(--border);border-radius:var(--r);padding:17px;margin-bottom:16px;animation:sli .3s ease}
+@keyframes sli{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.vcard-hdr{display:flex;align-items:center;gap:12px;margin-bottom:13px;flex-wrap:wrap}
+.placa-tag{font-family:'JetBrains Mono',monospace;font-size:17px;font-weight:800;background:var(--bg3);border:2px solid var(--border);padding:6px 12px;border-radius:7px;letter-spacing:2px}
+.vstat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:9px;margin-bottom:14px}
+.vstat{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r2);padding:9px}
+.vstat-val{font-size:14px;font-weight:800;font-family:'JetBrains Mono',monospace}
+.vstat-lbl{font-size:8px;color:var(--text3);margin-top:2px;text-transform:uppercase}
+.timeline{position:relative;padding-left:20px}
+.timeline::before{content:'';position:absolute;left:5px;top:0;bottom:0;width:2px;background:var(--border)}
+.tl-item{position:relative;margin-bottom:11px}
+.tl-dot{position:absolute;left:-19px;top:4px;width:9px;height:9px;border-radius:50%;border:2px solid var(--bg3)}
+.tl-c{background:var(--bg3);border:1px solid var(--border);border-radius:var(--r2);padding:8px 11px}
+.tl-date{font-size:9px;color:var(--text3);font-family:'JetBrains Mono',monospace}
+.tl-desc{font-size:11px;margin-top:2px}
+.tl-amt{font-size:11px;font-weight:700;font-family:'JetBrains Mono',monospace;margin-top:2px}
+.cred-alert{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:var(--r2);padding:11px 14px;margin-bottom:12px;display:flex;align-items:center;gap:7px;font-size:11px}
+.dias-badge{display:inline-flex;align-items:center;padding:2px 6px;border-radius:12px;font-size:9px;font-weight:700}
+.dias-badge.ok{background:rgba(34,197,94,.15);color:var(--green)}
+.dias-badge.warn{background:rgba(245,158,11,.15);color:var(--yellow)}
+.dias-badge.danger{background:rgba(239,68,68,.15);color:var(--red)}
+.pb-wrap{height:5px;background:var(--bg3);border-radius:3px;margin-top:5px}
+.pb{height:100%;border-radius:3px;transition:width .5s}
+
+/* TICKET */
+.ticket{background:#fff;color:#111;border-radius:10px;padding:18px;max-width:320px;margin:0 auto;font-family:'Sora',sans-serif}
+.tk-hdr{text-align:center;border-bottom:2px dashed #ddd;padding-bottom:12px;margin-bottom:12px}
+.tk-logo{font-size:28px;margin-bottom:3px}
+.tk-name{font-size:15px;font-weight:800;color:#1a2540}
+.tk-sub{font-size:9px;color:#666;margin-top:1px}
+.tk-row{display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px}
+.tk-row .l{color:#555}.tk-row .v{font-weight:600}
+.tk-div{border:none;border-top:1px dashed #ddd;margin:9px 0}
+.tk-total{display:flex;justify-content:space-between;font-size:14px;font-weight:800;margin-top:7px;color:#1a2540}
+.tk-foot{text-align:center;font-size:8px;color:#999;margin-top:12px;border-top:1px dashed #ddd;padding-top:9px}
+.tk-num{font-family:'JetBrains Mono',monospace;font-size:10px;color:#333;letter-spacing:1px}
+
+/* MODAL */
+.modal-ov{display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);z-index:200;align-items:center;justify-content:center;padding:14px}
+.modal-ov.open{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:22px;width:100%;max-width:490px;animation:sli .25s ease;max-height:92vh;overflow-y:auto}
+.modal-title{font-size:14px;font-weight:700;margin-bottom:16px}
+.modal-actions{display:flex;gap:8px;margin-top:16px;justify-content:flex-end;flex-wrap:wrap}
+
+/* PIN */
+.pin-dots{display:flex;gap:10px;justify-content:center;margin:14px 0}
+.pin-dot{width:13px;height:13px;border-radius:50%;background:var(--border);transition:background .15s}
+.pin-dot.filled{background:var(--accent)}
+.pin-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;max-width:190px;margin:0 auto}
+.pin-key{background:var(--panel2);border:1px solid var(--border);border-radius:var(--r2);padding:13px;font-size:16px;font-weight:700;cursor:pointer;text-align:center;transition:all .15s;font-family:'JetBrains Mono',monospace}
+.pin-key:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+.pin-key:active{transform:scale(.95)}
+.pin-err{color:var(--red);font-size:10px;text-align:center;margin-top:7px;min-height:14px}
+
+/* INSTALL BANNER */
+#install-banner{display:none;position:fixed;bottom:0;left:0;right:0;z-index:500;background:#1a2540;border-top:2px solid var(--accent);padding:11px 16px;align-items:center;gap:11px;flex-wrap:wrap}
+
+/* TOAST */
+.toast{position:fixed;bottom:22px;right:14px;background:var(--green);color:#fff;padding:10px 16px;border-radius:8px;font-size:11px;font-weight:600;box-shadow:0 4px 20px rgba(0,0,0,.4);transform:translateY(70px);opacity:0;transition:all .3s;z-index:999;max-width:300px}
+.toast.show{transform:translateY(0);opacity:1}
+
+.placa-input{text-transform:uppercase;letter-spacing:1px;font-family:'JetBrains Mono',monospace}
+.empty-st{text-align:center;padding:32px;color:var(--text3);font-size:12px}
+.empty-st div{font-size:30px;margin-bottom:9px}
+hr.div{border:none;border-top:1px solid var(--border);margin:14px 0}
+.sync-banner{background:rgba(20,184,166,.08);border:1px solid rgba(20,184,166,.2);border-radius:var(--r2);padding:9px 14px;font-size:10px;display:flex;align-items:center;gap:8px;margin-bottom:14px}
+</style>
+</head>
+<body>
+
+<!-- INSTALL BANNER -->
+<div id="install-banner">
+  <span style="font-size:24px">🅿️</span>
+  <div style="flex:1;min-width:140px"><div style="font-size:12px;font-weight:700">Instalar Cochera Huáscar</div><div style="font-size:9px;color:var(--text3)">Agrega la app a tu pantalla de inicio</div></div>
+  <button onclick="installApp()" style="background:var(--accent);color:#fff;border:none;padding:8px 16px;border-radius:7px;font-family:'Sora',sans-serif;font-size:11px;font-weight:600;cursor:pointer">📲 Instalar</button>
+  <button onclick="document.getElementById('install-banner').style.display='none'" style="background:transparent;color:var(--text3);border:none;font-size:17px;cursor:pointer;padding:2px 6px">✕</button>
+</div>
+
+<div id="app">
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">🅿️</div>
+  <div><div class="topbar-title">Cochera Huáscar</div><div class="topbar-sub">Lima, Perú — Sistema de Registro</div></div>
+  <div class="topbar-spacer"></div>
+  <div class="badge-sync off" id="sync-badge" onclick="mostrarConfigSync()" title="Estado sincronización Firebase">☁️ <span id="sync-txt">Local</span></div>
+  <div class="badge-live">ACTIVO</div>
+  <div id="datetime"></div>
+</div>
+
+<!-- NAV -->
+<div class="nav">
+  <button class="nav-btn active" onclick="showPage('dashboard',this)">📊 Dashboard</button>
+  <button class="nav-btn" onclick="showPage('registro',this)">➕ Registro</button>
+  <button class="nav-btn" onclick="showPage('historial',this)">📋 Historial</button>
+  <button class="nav-btn" onclick="showPage('buscar',this)">🔍 Buscar</button>
+  <button class="nav-btn" onclick="showPage('creditos',this)">💳 Créditos <span class="notif" id="cr-notif" style="display:none">0</span></button>
+  <button class="nav-btn" onclick="showPage('resumen',this)">📈 Resumen</button>
+</div>
+
+<div class="main">
+
+<!-- ══ DASHBOARD ══ -->
+<div id="page-dashboard" class="page active">
+  <div class="kpi-grid">
+    <div class="kpi blue"><div class="kpi-icon">🚗</div><div class="kpi-value" id="kp-hoy">0</div><div class="kpi-label">Vehículos hoy</div><div class="kpi-sub" id="kp-dia">—</div></div>
+    <div class="kpi green"><div class="kpi-icon">💵</div><div class="kpi-value" id="kp-ef">S/0</div><div class="kpi-label">Efectivo hoy</div></div>
+    <div class="kpi purple"><div class="kpi-icon">📱</div><div class="kpi-value" id="kp-yp">S/0</div><div class="kpi-label">Yape hoy</div></div>
+    <div class="kpi yellow"><div class="kpi-icon">💰</div><div class="kpi-value" id="kp-tot">S/0</div><div class="kpi-label">Total del día</div></div>
+    <div class="kpi red"><div class="kpi-icon">📝</div><div class="kpi-value" id="kp-deu">S/0</div><div class="kpi-label">Deuda pendiente</div><div class="kpi-sub" id="kp-deu2">—</div></div>
+    <div class="kpi orange"><div class="kpi-icon">📆</div><div class="kpi-value" id="kp-acum">S/0</div><div class="kpi-label">Acumulado total</div></div>
+  </div>
+  <!-- CATEGORÍAS hoy -->
+  <div class="chart-card">
+    <div class="chart-title">🏷️ Categorías de Vehículos — <span id="cat-dash-title">Hoy</span></div>
+    <div class="cat-strip" id="cat-dash"></div>
+  </div>
+  <div class="summary-grid">
+    <div class="chart-card"><div class="chart-title">Recaudación diaria (S/)</div><div class="bar-chart" id="bar-chart"></div></div>
+    <div class="chart-card"><div class="chart-title">Métodos de pago</div><div class="donut-wrap"><svg width="110" height="110" viewBox="0 0 120 120" id="donut-svg"><circle cx="60" cy="60" r="44" fill="none" stroke="#1a2540" stroke-width="20"/></svg><div class="legend" id="donut-leg"></div></div></div>
+  </div>
+  <div class="chart-card"><div class="chart-title">Últimos 10 registros</div><div class="table-wrap"><table><thead><tr><th>#</th><th>Placa</th><th>Cat.</th><th>Hora</th><th>Tipo</th><th>Monto</th><th>Obs.</th></tr></thead><tbody id="tb-recientes"></tbody></table></div></div>
+</div>
+
+<!-- ══ REGISTRO ══ -->
+<div id="page-registro" class="page">
+  <div class="form-card">
+    <div class="form-title">➕ Registrar Ingreso de Vehículo</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="req">Placa del vehículo</label>
+        <div class="ac-wrap">
+          <input id="f-placa" class="placa-input" placeholder="Ej: ABC-123" maxlength="10"
+            oninput="this.value=this.value.toUpperCase();clearE('placa');acPlaca(this.value)"
+            onkeydown="acKey(event)" autocomplete="off">
+          <div class="ac-drop" id="ac-drop"></div>
+        </div>
+        <div class="ac-hint" id="ac-hint"></div>
+        <div class="field-err" id="fe-placa"></div>
+      </div>
+      <div class="form-group">
+        <label class="req">Categoría de vehículo</label>
+        <select id="f-cat" onchange="clearE('cat')">
+          <option value="">— Seleccionar —</option>
+          <option value="L">🏍️ L — Motocicletas y similares</option>
+          <option value="M">🚗 M — Vehículos de pasajeros</option>
+          <option value="N">🚛 N — Vehículos de carga</option>
+          <option value="O">🚌 O — Remolques / Buses</option>
+        </select>
+        <div class="field-err" id="fe-cat"></div>
+      </div>
+      <div class="form-group">
+        <label class="req">Tipo de pago</label>
+        <select id="f-tipo" onchange="clearE('tipo')">
+          <option value="">— Seleccionar —</option>
+          <option value="CONTADO">💵 Efectivo / Contado</option>
+          <option value="YAPE">📱 Yape / Digital</option>
+          <option value="CRÉDITO">📝 Crédito / Debe</option>
+        </select>
+        <div class="field-err" id="fe-tipo"></div>
+      </div>
+      <div class="form-group">
+        <label class="req">Monto (S/)</label>
+        <input id="f-monto" type="number" min="0" step="0.5" placeholder="5.00" oninput="clearE('monto')">
+        <div class="field-err" id="fe-monto"></div>
+      </div>
+      <div class="form-group">
+        <label class="req">Fecha — Lima, Perú</label>
+        <input id="f-fecha" type="date" onchange="clearE('fecha')">
+        <div class="field-err" id="fe-fecha"></div>
+      </div>
+      <div class="form-group">
+        <label class="req">Hora ingreso — Lima, Perú</label>
+        <input id="f-hora" type="time" onchange="clearE('hora')">
+        <div class="field-err" id="fe-hora"></div>
+      </div>
+      <div class="form-group">
+        <label class="req">Turno</label>
+        <select id="f-turno" onchange="clearE('turno')">
+          <option value="">— Seleccionar —</option>
+          <option value="Turno Día">☀️ Turno Día</option>
+          <option value="Turno Noche">🌙 Turno Noche</option>
+        </select>
+        <div class="field-err" id="fe-turno"></div>
+      </div>
+      <div class="form-group">
+        <label>Celular cliente (WhatsApp)</label>
+        <input id="f-cel" type="tel" placeholder="51987654321" maxlength="15">
+      </div>
+      <div class="form-group full">
+        <label>Observación <span style="color:var(--text3);font-weight:400">(opcional)</span></label>
+        <input id="f-obs" placeholder="Ej: abonado mensual, pago semanal…">
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn btn-green" onclick="guardarRegistro()">✅ Guardar Registro</button>
+      <button class="btn btn-ghost" onclick="limpiarForm()">🗑️ Limpiar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ HISTORIAL ══ -->
+<div id="page-historial" class="page">
+  <div class="sec-hdr">
+    <div class="sec-title">📋 Historial de Registros</div>
+    <div style="display:flex;gap:7px;flex-wrap:wrap">
+      <button class="btn btn-ghost btn-sm" onclick="exportarExcel()">📊 Exportar Excel</button>
+    </div>
+  </div>
+  <div class="cat-strip" id="cat-hist" style="margin-bottom:12px"></div>
+
+  <!-- SEGMENTADORES HISTORIAL -->
+  <div class="seg-panel">
+    <div class="seg-title">🔧 Segmentadores — filtra por cualquier campo</div>
+    <div class="seg-groups">
+      <div class="seg-row">
+        <span class="seg-lbl">📅 Fecha</span>
+        <div class="seg-pills">
+          <button class="seg-pill active" onclick="setSeg('h','fecha','')">Todas</button>
+          <button class="seg-pill" onclick="setSeg('h','fecha','hoy')">Hoy</button>
+          <button class="seg-pill" onclick="setSeg('h','fecha','ayer')">Ayer</button>
+          <button class="seg-pill" onclick="setSeg('h','fecha','semana')">Esta semana</button>
+          <button class="seg-pill" onclick="setSeg('h','fecha','mes')">Este mes</button>
+        </div>
+        <select class="search-input" id="s-fecha" style="max-width:160px;flex:none" onchange="setSeg('h','fechaExacta',this.value)">
+          <option value="">Fecha exacta…</option>
+        </select>
+      </div>
+      <div class="seg-row">
+        <span class="seg-lbl">🏷️ Categ.</span>
+        <div class="seg-pills">
+          <button class="seg-pill active" onclick="setSeg('h','cat','')">Todas</button>
+          <button class="seg-pill" onclick="setSeg('h','cat','L')">🏍️ L — Moto</button>
+          <button class="seg-pill" onclick="setSeg('h','cat','M')">🚗 M — Pasaj.</button>
+          <button class="seg-pill" onclick="setSeg('h','cat','N')">🚛 N — Carga</button>
+          <button class="seg-pill" onclick="setSeg('h','cat','O')">🚌 O — Remolque</button>
+        </div>
+      </div>
+      <div class="seg-row">
+        <span class="seg-lbl">💳 Tipo</span>
+        <div class="seg-pills">
+          <button class="seg-pill active" onclick="setSeg('h','tipo','')">Todos</button>
+          <button class="seg-pill" onclick="setSeg('h','tipo','CONTADO')">💵 Efectivo</button>
+          <button class="seg-pill" onclick="setSeg('h','tipo','YAPE')">📱 Yape</button>
+          <button class="seg-pill" onclick="setSeg('h','tipo','CRÉDITO')">📝 Crédito</button>
+        </div>
+      </div>
+      <div class="seg-row">
+        <span class="seg-lbl">🔄 Turno</span>
+        <div class="seg-pills">
+          <button class="seg-pill active" onclick="setSeg('h','turno','')">Todos</button>
+          <button class="seg-pill" onclick="setSeg('h','turno','Turno Día')">☀️ Día</button>
+          <button class="seg-pill" onclick="setSeg('h','turno','Turno Noche')">🌙 Noche</button>
+        </div>
+        <button class="seg-clear" onclick="clearSegs('h')">✕ Limpiar filtros</button>
+      </div>
+      <div class="seg-row">
+        <span class="seg-lbl">🔍 Placa</span>
+        <input class="search-input" id="s-placa" placeholder="Buscar placa…" style="max-width:200px;flex:none" oninput="setSeg('h','placa',this.value.toUpperCase())">
+        <span id="h-count" style="font-size:10px;color:var(--text3);margin-left:4px"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-wrap"><table><thead><tr>
+    <th>ÍTEM</th><th>PLACA</th><th>CAT.</th><th>FECHA</th><th>HORA</th>
+    <th>TIPO PAGO</th><th>TURNO</th><th>MONTO</th><th>OBSERVACIÓN</th><th>TICKET</th><th>✏️</th><th>🔐</th>
+  </tr></thead><tbody id="tb-hist"></tbody></table></div>
+</div>
+
+<!-- ══ BUSCAR PLACA ══ -->
+<div id="page-buscar" class="page">
+  <div class="sec-title" style="margin-bottom:13px">🔍 Buscar Vehículo por Placa</div>
+  <div class="placa-search-box">
+    <h3>Ingresa la placa a consultar</h3>
+    <div class="placa-search-row">
+      <input id="bi-placa" class="placa-input" placeholder="ABC-123" maxlength="12"
+        oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter')buscarPlaca()">
+      <button class="btn btn-primary" onclick="buscarPlaca()">🔍 Buscar</button>
+      <button class="btn btn-ghost" onclick="limpBuscar()">✕</button>
+    </div>
+  </div>
+  <div id="buscar-res"></div>
+</div>
+
+<!-- ══ CRÉDITOS ══ -->
+<div id="page-creditos" class="page">
+  <div class="sec-hdr">
+    <div class="sec-title">💳 Gestión de Créditos y Deudas</div>
+    <button class="btn btn-ghost btn-sm" onclick="renderCreditos()">🔄</button>
+  </div>
+  <div class="kpi-grid" style="margin-bottom:16px">
+    <div class="kpi red"><div class="kpi-icon">⚠️</div><div class="kpi-value" id="cr-td">S/0</div><div class="kpi-label">Deuda total</div></div>
+    <div class="kpi orange"><div class="kpi-icon">🚗</div><div class="kpi-value" id="cr-nv">0</div><div class="kpi-label">Con deuda</div></div>
+    <div class="kpi green"><div class="kpi-icon">✅</div><div class="kpi-value" id="cr-ok">0</div><div class="kpi-label">Al día</div></div>
+    <div class="kpi yellow"><div class="kpi-icon">📅</div><div class="kpi-value" id="cr-dm">0d</div><div class="kpi-label">Mayor antigüedad</div></div>
+  </div>
+  <div id="cr-lista"></div>
+</div>
+
+<!-- ══ RESUMEN ══ -->
+<div id="page-resumen" class="page">
+  <div class="sec-hdr">
+    <div class="sec-title">📈 Resumen por Día</div>
+    <button class="btn btn-ghost btn-sm" onclick="exportarExcelResumen()">📊 Exportar</button>
+  </div>
+  <div class="cat-strip" id="cat-res" style="margin-bottom:13px"></div>
+
+  <!-- SEGMENTADORES RESUMEN -->
+  <div class="seg-panel">
+    <div class="seg-title">🔧 Segmentadores — filtra el resumen</div>
+    <div class="seg-groups">
+      <div class="seg-row">
+        <span class="seg-lbl">📅 Período</span>
+        <div class="seg-pills">
+          <button class="seg-pill active" onclick="setSeg('r','periodo','')">Todo</button>
+          <button class="seg-pill" onclick="setSeg('r','periodo','semana')">Esta semana</button>
+          <button class="seg-pill" onclick="setSeg('r','periodo','mes')">Este mes</button>
+          <button class="seg-pill" onclick="setSeg('r','periodo','mes_ant')">Mes anterior</button>
+        </div>
+      </div>
+      <div class="seg-row">
+        <span class="seg-lbl">🏷️ Categ.</span>
+        <div class="seg-pills">
+          <button class="seg-pill active" onclick="setSeg('r','cat','')">Todas</button>
+          <button class="seg-pill" onclick="setSeg('r','cat','L')">🏍️ L</button>
+          <button class="seg-pill" onclick="setSeg('r','cat','M')">🚗 M</button>
+          <button class="seg-pill" onclick="setSeg('r','cat','N')">🚛 N</button>
+          <button class="seg-pill" onclick="setSeg('r','cat','O')">🚌 O</button>
+        </div>
+      </div>
+      <div class="seg-row">
+        <span class="seg-lbl">💳 Tipo</span>
+        <div class="seg-pills">
+          <button class="seg-pill active" onclick="setSeg('r','tipo','')">Todos</button>
+          <button class="seg-pill" onclick="setSeg('r','tipo','CONTADO')">💵 Efectivo</button>
+          <button class="seg-pill" onclick="setSeg('r','tipo','YAPE')">📱 Yape</button>
+          <button class="seg-pill" onclick="setSeg('r','tipo','CRÉDITO')">📝 Crédito</button>
+        </div>
+        <button class="seg-clear" onclick="clearSegs('r')">✕ Limpiar filtros</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-wrap"><table><thead><tr>
+    <th>Fecha</th><th>Día</th><th>Veh.</th>
+    <th style="color:#f97316">L</th><th style="color:#60a5fa">M</th><th style="color:#c084fc">N</th><th style="color:#2dd4bf">O</th>
+    <th>Efectivo</th><th>Yape</th><th>Crédito</th><th>Total</th>
+  </tr></thead><tbody id="tb-resumen"></tbody></table></div>
+</div>
+
+</div><!-- /main -->
+</div><!-- /app -->
+
+<div class="toast" id="toast"></div>
+
+<!-- MODAL ABONO -->
+<div class="modal-ov" id="m-abono">
+  <div class="modal">
+    <div class="modal-title">💳 Registrar Abono / Pago</div>
+    <input type="hidden" id="ma-placa">
+    <div class="form-grid">
+      <div class="form-group"><label>Placa</label><input id="ma-placa-s" class="placa-input" readonly></div>
+      <div class="form-group"><label>Saldo pendiente</label><input id="ma-saldo" readonly style="color:var(--red);font-weight:700"></div>
+      <div class="form-group"><label>Monto abonado (S/)</label><input id="ma-monto" type="number" min="0.5" step="0.5" placeholder="5.00"></div>
+      <div class="form-group"><label>Fecha de pago</label><input id="ma-fecha" type="date"></div>
+      <div class="form-group full"><label>Observación</label><input id="ma-obs" placeholder="Pago semanal, cancelación total…"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="cerrarM('m-abono')">Cancelar</button>
+      <button class="btn btn-green" onclick="confirmarAbono()">✅ Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL TICKET -->
+<div class="modal-ov" id="m-ticket">
+  <div class="modal" style="max-width:380px">
+    <div class="modal-title">🎫 Ticket / Comprobante</div>
+    <div id="ticket-html"></div>
+    <div class="modal-actions" style="justify-content:center;gap:7px;flex-wrap:wrap">
+      <button class="btn btn-pdf btn-sm" onclick="descargarPDF()">📄 Descargar PDF</button>
+      <button class="btn btn-wa btn-sm" onclick="enviarWA()">📲 WhatsApp (PDF)</button>
+      <button class="btn btn-ghost btn-sm" onclick="cerrarM('m-ticket')">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL PIN (eliminar y editar) -->
+<div class="modal-ov" id="m-pin">
+  <div class="modal" style="max-width:290px;text-align:center">
+    <div class="modal-title" style="text-align:center">🔐 PIN de Administrador</div>
+    <p style="font-size:10px;color:var(--text3);margin-bottom:14px" id="pin-label">Solo el administrador puede realizar esta acción</p>
+    <div class="pin-dots">
+      <div class="pin-dot" id="pd0"></div><div class="pin-dot" id="pd1"></div>
+      <div class="pin-dot" id="pd2"></div><div class="pin-dot" id="pd3"></div>
+    </div>
+    <div class="pin-pad">
+      <div class="pin-key" onclick="pk('1')">1</div><div class="pin-key" onclick="pk('2')">2</div><div class="pin-key" onclick="pk('3')">3</div>
+      <div class="pin-key" onclick="pk('4')">4</div><div class="pin-key" onclick="pk('5')">5</div><div class="pin-key" onclick="pk('6')">6</div>
+      <div class="pin-key" onclick="pk('7')">7</div><div class="pin-key" onclick="pk('8')">8</div><div class="pin-key" onclick="pk('9')">9</div>
+      <div class="pin-key" onclick="pk('C')" style="font-size:11px">⌫</div>
+      <div class="pin-key" onclick="pk('0')">0</div>
+      <div class="pin-key" onclick="pk('OK')" style="background:var(--green);color:#fff;border-color:var(--green)">✓</div>
+    </div>
+    <div class="pin-err" id="pin-err"></div>
+    <div style="margin-top:12px"><button class="btn btn-ghost btn-sm" onclick="cerrarM('m-pin')">Cancelar</button></div>
+  </div>
+</div>
+
+<!-- MODAL EDITAR REGISTRO -->
+<div class="modal-ov" id="m-editar">
+  <div class="modal" style="max-width:560px">
+    <div class="modal-title">✏️ Editar Registro #<span id="ed-id-label"></span></div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="req">Placa</label>
+        <input id="ed-placa" class="placa-input" maxlength="10" oninput="this.value=this.value.toUpperCase()">
+      </div>
+      <div class="form-group">
+        <label class="req">Categoría</label>
+        <select id="ed-cat">
+          <option value="L">🏍️ L — Motocicletas</option>
+          <option value="M">🚗 M — Pasajeros</option>
+          <option value="N">🚛 N — Carga</option>
+          <option value="O">🚌 O — Remolques/Buses</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="req">Tipo de pago</label>
+        <select id="ed-tipo">
+          <option value="CONTADO">💵 Efectivo</option>
+          <option value="YAPE">📱 Yape</option>
+          <option value="CRÉDITO">📝 Crédito</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="req">Monto (S/)</label>
+        <input id="ed-monto" type="number" min="0" step="0.5">
+      </div>
+      <div class="form-group">
+        <label class="req">Fecha</label>
+        <input id="ed-fecha" type="date">
+      </div>
+      <div class="form-group">
+        <label>Hora</label>
+        <input id="ed-hora" type="time">
+      </div>
+      <div class="form-group">
+        <label>Turno</label>
+        <select id="ed-turno">
+          <option value="Turno Día">☀️ Turno Día</option>
+          <option value="Turno Noche">🌙 Turno Noche</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Celular WhatsApp</label>
+        <input id="ed-cel" type="tel" maxlength="15">
+      </div>
+      <div class="form-group full">
+        <label>Observación</label>
+        <input id="ed-obs">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="cerrarM('m-editar')">Cancelar</button>
+      <button class="btn btn-orange" onclick="guardarEdicion()">✏️ Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL CONFIG FIREBASE SYNC -->
+<div class="modal-ov" id="m-sync">
+  <div class="modal" style="max-width:500px">
+    <div class="modal-title">☁️ Configurar Sincronización Firebase</div>
+    <div style="font-size:11px;color:var(--text2);margin-bottom:14px;line-height:1.6">
+      Para sincronizar entre celular y laptop en tiempo real, necesitas un proyecto Firebase gratuito.<br>
+      1️⃣ Ve a <strong>console.firebase.google.com</strong><br>
+      2️⃣ Crea un proyecto → Firestore Database<br>
+      3️⃣ En Configuración → Aplicación Web → copia los datos y pégalos aquí:
+    </div>
+    <div class="form-group" style="margin-bottom:10px">
+      <label>API Key</label>
+      <input id="fb-apikey" placeholder="AIzaSy...">
+    </div>
+    <div class="form-group" style="margin-bottom:10px">
+      <label>Auth Domain</label>
+      <input id="fb-authdomain" placeholder="mi-proyecto.firebaseapp.com">
+    </div>
+    <div class="form-group" style="margin-bottom:10px">
+      <label>Project ID</label>
+      <input id="fb-projectid" placeholder="mi-proyecto">
+    </div>
+    <div style="font-size:9px;color:var(--text3);margin-top:6px;padding:8px;background:var(--bg3);border-radius:6px">
+      💡 Los datos se guardan en <strong>localStorage</strong> en el dispositivo actual y se sincronizan en Firestore cuando hay configuración activa. La sincronización es en tiempo real — lo que ingresas en el cel aparece al instante en la laptop.
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="cerrarM('m-sync')">Cancelar</button>
+      <button class="btn btn-danger btn-sm" onclick="desactivarSync()">Desactivar</button>
+      <button class="btn btn-teal" onclick="activarSync()">☁️ Activar Sync</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════
+//  CONFIG — CAMBIA EL PIN AQUÍ
+// ══════════════════════════════════════
+const ADMIN_PIN = '1234';
+
+const SK = 'cochera_v4', SK_AB = 'cochera_ab_v1', SK_FB = 'cochera_fb_cfg';
+const CAT = {
+  L:{n:'Moto/Similar',   e:'🏍️',c:'#f97316'},
+  M:{n:'Pasajeros',      e:'🚗',c:'#3b82f6'},
+  N:{n:'Carga',          e:'🚛',c:'#a855f7'},
+  O:{n:'Remolque/Bus',   e:'🚌',c:'#14b8a6'},
+};
+const DIAS=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+
+// ══ SEED DATA ══
+const seed=[
+  {id:1,placa:'CHC-005',cat:'M',fecha:'2026-04-01',hora:'08:00',tipo:'CONTADO',monto:8,turno:'Turno Día',obs:'PAGO CON YAPE',cel:''},
+  {id:2,placa:'5825-JC',cat:'M',fecha:'2026-04-01',hora:'08:30',tipo:'CONTADO',monto:3,turno:'Turno Día',obs:'',cel:''},
+  {id:3,placa:'AHC-863',cat:'M',fecha:'2026-04-01',hora:'09:00',tipo:'CONTADO',monto:7,turno:'Turno Día',obs:'',cel:''},
+  {id:4,placa:'6535-TB',cat:'L',fecha:'2026-04-01',hora:'09:10',tipo:'YAPE',monto:3,turno:'Turno Día',obs:'YAPE',cel:''},
+  {id:5,placa:'7592-A4',cat:'M',fecha:'2026-04-01',hora:'09:30',tipo:'YAPE',monto:4,turno:'Turno Día',obs:'YAPE',cel:''},
+  {id:6,placa:'TIB-867',cat:'M',fecha:'2026-04-01',hora:'10:00',tipo:'CONTADO',monto:7,turno:'Turno Día',obs:'',cel:''},
+  {id:7,placa:'AHQ-843',cat:'N',fecha:'2026-04-01',hora:'10:15',tipo:'CONTADO',monto:7,turno:'Turno Día',obs:'',cel:''},
+  {id:8,placa:'C6L-909',cat:'M',fecha:'2026-04-01',hora:'10:30',tipo:'CONTADO',monto:12,turno:'Turno Día',obs:'',cel:''},
+  {id:9,placa:'C4B-736',cat:'O',fecha:'2026-04-01',hora:'11:00',tipo:'CONTADO',monto:6,turno:'Turno Día',obs:'',cel:''},
+  {id:10,placa:'DOY-852',cat:'M',fecha:'2026-04-01',hora:'11:20',tipo:'CONTADO',monto:6,turno:'Turno Día',obs:'',cel:''},
+  {id:11,placa:'CBN-299',cat:'M',fecha:'2026-04-01',hora:'11:40',tipo:'YAPE',monto:5,turno:'Turno Día',obs:'YAPE',cel:''},
+  {id:12,placa:'D3Y-438',cat:'L',fecha:'2026-04-01',hora:'12:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:13,placa:'BLY-185',cat:'M',fecha:'2026-04-01',hora:'12:20',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:14,placa:'Z6H-349',cat:'M',fecha:'2026-04-01',hora:'12:40',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:15,placa:'CFX-157',cat:'N',fecha:'2026-04-01',hora:'13:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:16,placa:'T5E-961',cat:'M',fecha:'2026-04-01',hora:'13:20',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:17,placa:'9649-JD',cat:'M',fecha:'2026-04-01',hora:'13:40',tipo:'CONTADO',monto:4,turno:'Turno Día',obs:'',cel:''},
+  {id:18,placa:'CFC-700',cat:'M',fecha:'2026-04-01',hora:'14:00',tipo:'YAPE',monto:7,turno:'Turno Día',obs:'YAPE',cel:''},
+  {id:19,placa:'D2A-785',cat:'M',fecha:'2026-04-01',hora:'14:20',tipo:'CRÉDITO',monto:5,turno:'Turno Día',obs:'DEBE SEMANAL',cel:''},
+  {id:20,placa:'ACN-665',cat:'L',fecha:'2026-04-01',hora:'14:40',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:21,placa:'BUR-307',cat:'M',fecha:'2026-04-01',hora:'17:20',tipo:'CONTADO',monto:5,turno:'Turno Tarde',obs:'',cel:''},
+  {id:22,placa:'FOA-293',cat:'L',fecha:'2026-04-01',hora:'17:40',tipo:'CONTADO',monto:5,turno:'Turno Tarde',obs:'',cel:''},
+  {id:23,placa:'CJN-038',cat:'M',fecha:'2026-04-01',hora:'18:00',tipo:'YAPE',monto:5,turno:'Turno Tarde',obs:'YAPE',cel:''},
+  {id:24,placa:'0741-BD',cat:'M',fecha:'2026-04-02',hora:'08:00',tipo:'CONTADO',monto:28,turno:'Turno Día',obs:'PAGO ADELANTADO',cel:''},
+  {id:25,placa:'BSP-618',cat:'M',fecha:'2026-04-02',hora:'09:20',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:26,placa:'FFU-808',cat:'N',fecha:'2026-04-02',hora:'09:40',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:27,placa:'O1R-341',cat:'M',fecha:'2026-04-02',hora:'10:00',tipo:'CONTADO',monto:6,turno:'Turno Día',obs:'',cel:''},
+  {id:28,placa:'CD2-388',cat:'O',fecha:'2026-04-02',hora:'11:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:29,placa:'E6N-862',cat:'M',fecha:'2026-04-03',hora:'08:00',tipo:'CONTADO',monto:74,turno:'Turno Día',obs:'',cel:''},
+  {id:30,placa:'BRZ-779',cat:'L',fecha:'2026-04-03',hora:'10:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:31,placa:'D8A-THH',cat:'N',fecha:'2026-04-03',hora:'12:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:32,placa:'DOX-132',cat:'M',fecha:'2026-04-04',hora:'08:00',tipo:'CONTADO',monto:13,turno:'Turno Día',obs:'',cel:''},
+  {id:33,placa:'CFT-132',cat:'M',fecha:'2026-04-04',hora:'09:00',tipo:'CONTADO',monto:6,turno:'Turno Día',obs:'',cel:''},
+  {id:34,placa:'ADW-320',cat:'N',fecha:'2026-04-04',hora:'10:00',tipo:'CONTADO',monto:12,turno:'Turno Día',obs:'',cel:''},
+  {id:35,placa:'ASC-782',cat:'M',fecha:'2026-04-05',hora:'08:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:36,placa:'R24-908',cat:'O',fecha:'2026-04-05',hora:'10:00',tipo:'CONTADO',monto:12,turno:'Turno Día',obs:'',cel:''},
+  {id:37,placa:'BUU-551',cat:'M',fecha:'2026-04-06',hora:'08:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:38,placa:'CHU-136',cat:'L',fecha:'2026-04-06',hora:'09:00',tipo:'CONTADO',monto:5,turno:'Turno Día',obs:'',cel:''},
+  {id:39,placa:'CEX-154',cat:'M',fecha:'2026-04-06',hora:'10:00',tipo:'CONTADO',monto:80,turno:'Turno Día',obs:'PAGO DÍA 30 MARZO',cel:''},
+  {id:40,placa:'D2A-785',cat:'M',fecha:'2026-04-03',hora:'09:00',tipo:'CRÉDITO',monto:5,turno:'Turno Día',obs:'DEBE 2da semana',cel:''},
+  {id:41,placa:'ALF-001',cat:'L',fecha:'2026-04-02',hora:'10:00',tipo:'CRÉDITO',monto:5,turno:'Turno Día',obs:'DEBE',cel:''},
+  {id:42,placa:'ALF-001',cat:'L',fecha:'2026-04-04',hora:'10:00',tipo:'CRÉDITO',monto:5,turno:'Turno Día',obs:'DEBE',cel:''},
+  {id:43,placa:'XYZ-999',cat:'N',fecha:'2026-04-05',hora:'14:00',tipo:'CRÉDITO',monto:7,turno:'Turno Tarde',obs:'DEBE',cel:''},
+];
+
+function ldD(){try{const r=localStorage.getItem(SK);if(r)return JSON.parse(r);}catch(e){}localStorage.setItem(SK,JSON.stringify(seed));return[...seed];}
+function svD(a){
+  localStorage.setItem(SK,JSON.stringify(a));
+  fbSave(a);
+}
+function ldAb(){try{const r=localStorage.getItem(SK_AB);if(r)return JSON.parse(r);}catch(e){}return[];}
+function svAb(a){localStorage.setItem(SK_AB,JSON.stringify(a));fbSaveAb(a);}
+
+let data=ldD(), abonos=ldAb();
+let nxtId=data.length?Math.max(...data.map(d=>d.id))+1:44;
+
+// ══ FIREBASE SYNC ══
+let db=null, _fbListener=null, _abListener=null;
+
+function ldFbCfg(){try{const r=localStorage.getItem(SK_FB);if(r)return JSON.parse(r);}catch(e){}return null;}
+function svFbCfg(c){localStorage.setItem(SK_FB,JSON.stringify(c));}
+
+function initFirebase(cfg){
+  if(!cfg||!cfg.apiKey||!cfg.projectId)return false;
+  try{
+    if(firebase.apps.length===0){
+      firebase.initializeApp(cfg);
+    }
+    db=firebase.firestore();
+    setSyncBadge('syncing','Conectando…');
+    // Escucha registros en tiempo real
+    _fbListener=db.collection('cochera_registros').orderBy('id').onSnapshot(snap=>{
+      const arr=snap.docs.map(d=>({...d.data(),id:parseInt(d.id)||d.data().id}));
+      if(arr.length){
+        data=arr;
+        nxtId=Math.max(...data.map(d=>d.id))+1;
+        localStorage.setItem(SK,JSON.stringify(data));
+      }
+      setSyncBadge('on','Sync ✓');
+      refreshCurrentPage();
+      updNotif();
+    },err=>{setSyncBadge('off','Error sync');});
+    // Escucha abonos en tiempo real
+    _abListener=db.collection('cochera_abonos').onSnapshot(snap=>{
+      abonos=snap.docs.map(d=>d.data());
+      localStorage.setItem(SK_AB,JSON.stringify(abonos));
+      refreshCurrentPage();
+    });
+    return true;
+  }catch(e){console.warn('Firebase error:',e);setSyncBadge('off','Error');return false;}
+}
+
+function fbSave(arr){
+  if(!db)return;
+  try{
+    const batch=db.batch();
+    arr.forEach(rec=>{
+      batch.set(db.collection('cochera_registros').doc(String(rec.id)),rec);
+    });
+    batch.commit().catch(console.warn);
+  }catch(e){}
+}
+
+function fbDel(id){
+  if(!db)return;
+  db.collection('cochera_registros').doc(String(id)).delete().catch(console.warn);
+}
+
+function fbSaveAb(arr){
+  if(!db)return;
+  try{
+    const batch=db.batch();
+    arr.forEach((a,i)=>{
+      batch.set(db.collection('cochera_abonos').doc('ab_'+i),a);
+    });
+    batch.commit().catch(console.warn);
+  }catch(e){}
+}
+
+function setSyncBadge(state,txt){
+  const b=document.getElementById('sync-badge');
+  const t=document.getElementById('sync-txt');
+  b.className='badge-sync '+state;
+  t.textContent=txt;
+}
+
+function mostrarConfigSync(){
+  const cfg=ldFbCfg()||{};
+  document.getElementById('fb-apikey').value=cfg.apiKey||'';
+  document.getElementById('fb-authdomain').value=cfg.authDomain||'';
+  document.getElementById('fb-projectid').value=cfg.projectId||'';
+  document.getElementById('m-sync').classList.add('open');
+}
+
+function activarSync(){
+  const cfg={
+    apiKey:document.getElementById('fb-apikey').value.trim(),
+    authDomain:document.getElementById('fb-authdomain').value.trim(),
+    projectId:document.getElementById('fb-projectid').value.trim(),
+  };
+  if(!cfg.apiKey||!cfg.projectId){alert('Completa al menos API Key y Project ID.');return;}
+  svFbCfg(cfg);
+  cerrarM('m-sync');
+  if(initFirebase(cfg)){toast('☁️ Sincronización Firebase activada','green');}
+  else{toast('⚠️ Error al conectar Firebase — verifica la config','red');}
+}
+
+function desactivarSync(){
+  if(_fbListener){_fbListener();_fbListener=null;}
+  if(_abListener){_abListener();_abListener=null;}
+  db=null;
+  localStorage.removeItem(SK_FB);
+  setSyncBadge('off','Local');
+  cerrarM('m-sync');
+  toast('Sincronización desactivada','orange');
+}
+
+function refreshCurrentPage(){
+  const pg=document.querySelector('.page.active')?.id?.replace('page-','');
+  if(pg==='dashboard')renderDash();
+  if(pg==='historial')renderHist();
+  if(pg==='resumen')renderResumen();
+  if(pg==='creditos')renderCreditos();
+}
+
+// Inicializar Firebase si hay config guardada
+(function(){
+  const cfg=ldFbCfg();
+  if(cfg&&cfg.apiKey)initFirebase(cfg);
+})();
+
+// ══ UTILS ══
+const fmt=n=>'S/ '+Number(n||0).toFixed(2);
+function fmtD(d){if(!d)return'—';const[y,m,dd]=d.split('-');return`${dd}/${m}/${y}`;}
+function getDia(ds){return DIAS[new Date(ds+'T12:00:00').getDay()];}
+function limaDate(){return new Date(new Date().toLocaleString('en-US',{timeZone:'America/Lima'}));}
+function limaDateStr(){return limaDate().toISOString().slice(0,10);}
+function limaTimeStr(){const d=limaDate();return d.toTimeString().slice(0,5);}
+function diasD(ds){return Math.floor((limaDate()-new Date(ds+'T00:00:00'))/86400000);}
+
+function getWeekStart(){const d=limaDate();const day=d.getDay();const diff=d.getDate()-day+(day===0?-6:1);const m=new Date(d.setDate(diff));return m.toISOString().slice(0,10);}
+function getMonthStart(){const d=limaDate();return d.toISOString().slice(0,8)+'01';}
+function getLastMonthStart(){const d=limaDate();d.setDate(1);d.setMonth(d.getMonth()-1);return d.toISOString().slice(0,8)+'01';}
+function getLastMonthEnd(){const d=limaDate();d.setDate(0);return d.toISOString().slice(0,10);}
+
+function tipBadge(t){
+  if(t==='YAPE')return`<span class="badge yape">📱 YAPE</span>`;
+  if(t==='CRÉDITO')return`<span class="badge credito">📝 CRÉD.</span>`;
+  return`<span class="badge contado">💵 EFEC.</span>`;
+}
+function catBadge(c){const i=CAT[c]||{n:'?',e:'🚗'};return`<span class="badge cat${c||'M'}" title="${i.n}">${i.e} ${c||'?'}</span>`;}
+function diasBadge(n){
+  if(n<=3)return`<span class="dias-badge ok">${n}d</span>`;
+  if(n<=7)return`<span class="dias-badge warn">${n}d ⚡</span>`;
+  return`<span class="dias-badge danger">${n}d ⚠️</span>`;
+}
+
+// ══ CLOCK Lima ══
+function updateClock(){
+  const n=limaDate();
+  document.getElementById('datetime').textContent=
+    n.toLocaleDateString('es-PE',{weekday:'short',day:'2-digit',month:'short',year:'numeric'})+'  '+
+    n.toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+setInterval(updateClock,1000);updateClock();
+
+function updNotif(){
+  const n=allCr().filter(c=>c.saldo>0).length;
+  const el=document.getElementById('cr-notif');
+  el.textContent=n;el.style.display=n>0?'inline-flex':'none';
+}
+
+// ══ CATEGORÍAS ══
+function cntCats(arr){const r={L:0,M:0,N:0,O:0};arr.forEach(d=>{if(r[d.cat]!==undefined)r[d.cat]++;else r.M++;});return r;}
+function renderCats(id,arr){
+  const c=cntCats(arr),tot=arr.length||1;
+  document.getElementById(id).innerHTML=Object.entries(CAT).map(([k,v])=>
+    `<div class="cat-card ${k}"><div class="cat-letter">${k}</div><div class="cat-name">${v.e} ${v.n}</div><div class="cat-count">${c[k]}</div><div class="cat-pct">${((c[k]/tot)*100).toFixed(0)}%</div></div>`
+  ).join('');
+}
+
+// ══ NAV ══
+function showPage(n,btn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('page-'+n).classList.add('active');
+  if(btn)btn.classList.add('active');
+  // Cerrar autocomplete
+  const d=document.getElementById('ac-drop');if(d)d.style.display='none';
+  if(n==='dashboard')renderDash();
+  if(n==='historial')renderHist();
+  if(n==='resumen')renderResumen();
+  if(n==='registro')initForm();
+  if(n==='creditos')renderCreditos();
+}
+
+// ══ DASHBOARD ══
+function renderDash(){
+  const hoy=limaDateStr(),rh=data.filter(d=>d.fecha===hoy);
+  const ef=rh.filter(d=>d.tipo==='CONTADO').reduce((a,b)=>a+b.monto,0);
+  const yp=rh.filter(d=>d.tipo==='YAPE').reduce((a,b)=>a+b.monto,0);
+  const deu=allCr().filter(c=>c.saldo>0);
+  const td=deu.reduce((a,b)=>a+b.saldo,0);
+  document.getElementById('kp-hoy').textContent=rh.length;
+  document.getElementById('kp-dia').textContent=getDia(hoy);
+  document.getElementById('kp-ef').textContent=fmt(ef);
+  document.getElementById('kp-yp').textContent=fmt(yp);
+  document.getElementById('kp-tot').textContent=fmt(ef+yp);
+  document.getElementById('kp-deu').textContent=fmt(td);
+  document.getElementById('kp-deu2').textContent=deu.length+' vehículos';
+  document.getElementById('kp-acum').textContent=fmt(data.reduce((a,b)=>a+b.monto,0));
+  // *** Categorías del DÍA ACTUAL ***
+  const titEl=document.getElementById('cat-dash-title');
+  if(titEl)titEl.textContent=rh.length>0?`Hoy — ${fmtD(hoy)} (${rh.length} vehículos)`:'Hoy — sin registros';
+  renderCats('cat-dash',rh);
+  // bar
+  const bd={};data.forEach(d=>{bd[d.fecha]=(bd[d.fecha]||0)+d.monto;});
+  const fs=Object.keys(bd).sort(),mv=Math.max(...Object.values(bd))||1;
+  const cols=['#3b82f6','#60a5fa','#93c5fd','#2563eb','#1d4ed8','#1e40af','#1e3a8a'];
+  document.getElementById('bar-chart').innerHTML=fs.map((f,i)=>{
+    const v=bd[f],p=(v/mv)*100;
+    return`<div class="bar-wrap"><div class="bar-val">${Number(v).toFixed(0)}</div><div class="bar" style="height:${p}px;background:${cols[i%cols.length]}" data-tip="${fmtD(f)}: ${fmt(v)}"></div><div class="bar-label">${fmtD(f).slice(0,5)}</div></div>`;
+  }).join('');
+  // donut
+  const ct=data.filter(d=>d.tipo==='CONTADO').reduce((a,b)=>a+b.monto,0);
+  const yt=data.filter(d=>d.tipo==='YAPE').reduce((a,b)=>a+b.monto,0);
+  const cr=data.filter(d=>d.tipo==='CRÉDITO').reduce((a,b)=>a+b.monto,0);
+  const gt=ct+yt+cr||1;
+  const sl=[{val:ct,color:'#22c55e',label:'Efectivo'},{val:yt,color:'#a855f7',label:'Yape'},{val:cr,color:'#ef4444',label:'Crédito'}];
+  let cum=0,paths='';const r=44,cx=60,cy=60;
+  sl.forEach(s=>{const p=s.val/gt,sa=cum*Math.PI*2-Math.PI/2,ea=(cum+p)*Math.PI*2-Math.PI/2;
+    const x1=cx+r*Math.cos(sa),y1=cy+r*Math.sin(sa),x2=cx+r*Math.cos(ea),y2=cy+r*Math.sin(ea);
+    if(p>0.001)paths+=`<path d="M${cx},${cy} L${x1},${y1} A${r},${r} 0 ${p>.5?1:0},1 ${x2},${y2} Z" fill="${s.color}" opacity=".85"/>`;
+    cum+=p;
+  });
+  paths+=`<circle cx="${cx}" cy="${cy}" r="26" fill="#141d35"/>`;
+  paths+=`<text x="${cx}" y="${cy-3}" text-anchor="middle" fill="#e2e8f0" font-size="8" font-family="Sora">TOTAL</text>`;
+  paths+=`<text x="${cx}" y="${cy+9}" text-anchor="middle" fill="#60a5fa" font-size="9" font-family="JetBrains Mono" font-weight="bold">${fmt(gt).replace('S/ ','S/')}</text>`;
+  document.getElementById('donut-svg').innerHTML=paths;
+  document.getElementById('donut-leg').innerHTML=sl.map(s=>`<div class="leg-item"><div class="leg-dot" style="background:${s.color}"></div>${s.label}: <strong>${fmt(s.val)}</strong></div>`).join('');
+  document.getElementById('tb-recientes').innerHTML=[...data].reverse().slice(0,10).map(r=>
+    `<tr><td>${r.id}</td><td class="mono">${r.placa}</td><td>${catBadge(r.cat)}</td><td>${r.hora||'—'}</td><td>${tipBadge(r.tipo)}</td><td class="mono"><strong>${fmt(r.monto)}</strong></td><td style="font-size:10px;color:var(--text3)">${r.obs||'—'}</td></tr>`
+  ).join('');
+  updNotif();
+}
+
+// ══ AUTOCOMPLETE PLACA ══
+let _acIdx=-1;
+
+function acPlaca(val){
+  const q=val.toUpperCase().trim();
+  const drop=document.getElementById('ac-drop');
+  const hint=document.getElementById('ac-hint');
+  if(!q||q.length<1){drop.style.display='none';hint.textContent='';return;}
+  const placas=[...new Set(data.map(d=>d.placa))].filter(p=>p.includes(q)).sort().slice(0,7);
+  if(!placas.length){drop.style.display='none';hint.textContent='';return;}
+  _acIdx=-1;
+  drop.innerHTML=placas.map(p=>{
+    const recs=data.filter(d=>d.placa===p);
+    const lastCat=recs[recs.length-1]?.cat||'';
+    const ci=CAT[lastCat]||{};
+    const count=recs.length;
+    return`<div class="ac-item" data-placa="${p}" onclick="selPlaca('${p}')">
+      <span class="mono" style="font-weight:700">${p}</span>
+      <span style="display:flex;align-items:center;gap:5px">
+        ${lastCat?`<span class="ac-tag">${ci.e||''} ${lastCat} — ${ci.n||''}</span>`:''}
+        <span style="font-size:9px;color:var(--text3)">${count} visita${count>1?'s':''}</span>
+      </span>
+    </div>`;
+  }).join('');
+  drop.style.display='block';
+  hint.textContent='↑↓ para navegar · Enter para seleccionar';
+}
+
+function acKey(e){
+  const drop=document.getElementById('ac-drop');
+  if(drop.style.display==='none')return;
+  const items=drop.querySelectorAll('.ac-item');
+  if(!items.length)return;
+  if(e.key==='ArrowDown'){e.preventDefault();_acIdx=Math.min(_acIdx+1,items.length-1);acHighlight(items);}
+  else if(e.key==='ArrowUp'){e.preventDefault();_acIdx=Math.max(_acIdx-1,-1);acHighlight(items);}
+  else if(e.key==='Enter'&&_acIdx>=0){e.preventDefault();items[_acIdx].click();}
+  else if(e.key==='Escape'){drop.style.display='none';}
+}
+
+function acHighlight(items){
+  items.forEach((it,i)=>it.classList.toggle('focused',i===_acIdx));
+  if(_acIdx>=0)items[_acIdx].scrollIntoView({block:'nearest'});
+}
+
+function selPlaca(placa){
+  document.getElementById('f-placa').value=placa;
+  document.getElementById('ac-drop').style.display='none';
+  document.getElementById('ac-hint').textContent='';
+  clearE('placa');
+  // *** Auto-fill categoría desde historial ***
+  const recs=data.filter(d=>d.placa===placa);
+  if(recs.length){
+    const lastCat=recs[recs.length-1].cat;
+    document.getElementById('f-cat').value=lastCat;
+    clearE('cat');
+    const ci=CAT[lastCat]||{n:'?',e:'🚗'};
+    toast(`🏷️ Categoría auto-rellenada: ${lastCat} — ${ci.n}`);
+  }
+}
+
+// Cerrar autocomplete al hacer clic fuera
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.ac-wrap'))document.getElementById('ac-drop').style.display='none';
+});
+
+// ══ FORM REGISTRO ══
+function initForm(){
+  document.getElementById('f-fecha').value=limaDateStr();
+  document.getElementById('f-hora').value=limaTimeStr();
+  clearInterval(window._ht);
+  window._ht=setInterval(()=>{
+    if(document.getElementById('page-registro').classList.contains('active'))
+      document.getElementById('f-hora').value=limaTimeStr();
+  },60000);
+  // Rellenar select de fechas en historial
+  const sf=document.getElementById('s-fecha');
+  const fxs=[...new Set(data.map(d=>d.fecha))].sort().reverse();
+  sf.innerHTML='<option value="">Fecha exacta…</option>';
+  fxs.forEach(f=>{const o=document.createElement('option');o.value=f;o.textContent=fmtD(f);sf.appendChild(o);});
+  document.getElementById('f-placa').focus();
+}
+
+function clearE(f){
+  const el=document.getElementById('f-'+f);if(el)el.classList.remove('err');
+  const fe=document.getElementById('fe-'+f);if(fe)fe.textContent='';
+}
+function setE(f,msg){
+  const el=document.getElementById('f-'+f);if(el)el.classList.add('err');
+  const fe=document.getElementById('fe-'+f);if(fe)fe.textContent=msg;
+}
+
+function guardarRegistro(){
+  const placa=document.getElementById('f-placa').value.trim().toUpperCase();
+  const cat  =document.getElementById('f-cat').value;
+  const tipo =document.getElementById('f-tipo').value;
+  const monto=parseFloat(document.getElementById('f-monto').value);
+  const fecha=document.getElementById('f-fecha').value;
+  const hora =document.getElementById('f-hora').value;
+  const turno=document.getElementById('f-turno').value;
+  const obs  =document.getElementById('f-obs').value.trim();
+  const cel  =document.getElementById('f-cel').value.trim();
+  let ok=true;
+  if(!placa){setE('placa','Ingresa la placa.');ok=false;}
+  if(!cat)  {setE('cat','Selecciona la categoría.');ok=false;}
+  if(!tipo) {setE('tipo','Selecciona el tipo de pago.');ok=false;}
+  if(isNaN(monto)||monto<0){setE('monto','Ingresa un monto válido.');ok=false;}
+  if(!fecha){setE('fecha','Selecciona la fecha.');ok=false;}
+  if(!hora) {setE('hora','Ingresa la hora.');ok=false;}
+  if(!turno){setE('turno','Selecciona el turno.');ok=false;}
+  if(!ok)return;
+  const reg={id:nxtId++,placa,cat,fecha,hora,tipo,monto,turno,obs,cel};
+  data.push(reg);svD(data);updNotif();
+  mostrarTicket(reg);
+  limpiarForm();
+  toast('✅ Registro #'+reg.id+' guardado — '+placa);
+}
+
+function limpiarForm(){
+  ['f-placa','f-monto','f-obs','f-cel'].forEach(id=>{const e=document.getElementById(id);if(e){e.value='';e.classList.remove('err');}});
+  ['f-cat','f-tipo','f-turno'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  ['placa','cat','tipo','monto','fecha','hora','turno'].forEach(f=>{const e=document.getElementById('fe-'+f);if(e)e.textContent='';});
+  document.getElementById('ac-drop').style.display='none';
+  document.getElementById('ac-hint').textContent='';
+  initForm();
+}
+
+// ══ TICKET + PDF + WHATSAPP ══
+let _tkData=null;
+function tkNum(){return'TK-'+Date.now().toString().slice(-6);}
+
+function buildTicket(reg){
+  const ci=CAT[reg.cat]||{n:'Pasajeros',e:'🚗'};
+  const num=tkNum();
+  const html=`<div class="ticket">
+    <div class="tk-hdr"><div class="tk-logo">🅿️</div><div class="tk-name">COCHERA HUÁSCAR</div>
+    <div class="tk-sub">Registro de Estacionamiento — Lima, Perú</div>
+    <div style="margin-top:7px"><span class="tk-num">${num}</span></div></div>
+    <div class="tk-row"><span class="l">Placa:</span><span class="v mono">${reg.placa}</span></div>
+    <div class="tk-row"><span class="l">Categoría:</span><span class="v">${ci.e} ${reg.cat} — ${ci.n}</span></div>
+    <div class="tk-row"><span class="l">Fecha:</span><span class="v">${fmtD(reg.fecha)}</span></div>
+    <div class="tk-row"><span class="l">Hora ingreso:</span><span class="v mono">${reg.hora||'—'}</span></div>
+    <div class="tk-row"><span class="l">Turno:</span><span class="v">${reg.turno||'—'}</span></div>
+    <div class="tk-row"><span class="l">Tipo de pago:</span><span class="v">${reg.tipo}</span></div>
+    ${reg.obs?`<div class="tk-row"><span class="l">Obs.:</span><span class="v" style="font-size:10px">${reg.obs}</span></div>`:''}
+    <div class="tk-div"></div>
+    <div class="tk-total"><span>TOTAL COBRADO</span><span>${fmt(reg.monto)}</span></div>
+    <div class="tk-foot">Cochera Huáscar — Lima, Perú<br>¡Gracias por su preferencia! 🙏<br><span class="tk-num">${num}</span></div>
+  </div>`;
+  const txt=`🅿️ *COCHERA HUÁSCAR*\nRegistro de Estacionamiento — Lima, Perú\n\n🚗 *Placa:* ${reg.placa}\n🏷️ *Categoría:* ${reg.cat} — ${ci.n}\n📅 *Fecha:* ${fmtD(reg.fecha)}\n⏰ *Hora:* ${reg.hora||'—'}\n🔄 *Turno:* ${reg.turno||'—'}\n💳 *Tipo:* ${reg.tipo}\n${reg.obs?`📝 *Obs.:* ${reg.obs}\n`:''}\n💰 *TOTAL: ${fmt(reg.monto)}*\n_Ticket: ${num}_\n_¡Gracias por su preferencia! 🙏_`;
+  return{html,txt,num,cel:reg.cel||'',reg};
+}
+
+function mostrarTicket(reg){
+  const t=buildTicket(reg);_tkData=t;
+  document.getElementById('ticket-html').innerHTML=t.html;
+  document.getElementById('m-ticket').classList.add('open');
+}
+
+function tkDesdeHist(id){const r=data.find(d=>d.id===id);if(r)mostrarTicket(r);}
+
+// ══ GENERAR PDF DEL TICKET ══
+function generarPDF(reg,num){
+  if(!window.jspdf){alert('jsPDF no cargado — verifica conexión a internet.');return null;}
+  const {jsPDF}=window.jspdf;
+  const ci=CAT[reg.cat]||{n:'Pasajeros'};
+  const doc=new jsPDF({unit:'mm',format:[80,130],orientation:'portrait'});
+  // Fondo blanco
+  doc.setFillColor(255,255,255);
+  doc.rect(0,0,80,130,'F');
+  // Borde
+  doc.setDrawColor(200,200,200);
+  doc.setLineWidth(0.3);
+  doc.rect(2,2,76,126);
+  // Header
+  doc.setFontSize(14);doc.setFont('helvetica','bold');doc.setTextColor(26,37,64);
+  doc.text('COCHERA HUASCAR',40,11,{align:'center'});
+  doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(100);
+  doc.text('Registro de Estacionamiento - Lima, Peru',40,16,{align:'center'});
+  // Ticket number
+  doc.setFontSize(8);doc.setFont('courier','bold');doc.setTextColor(50);
+  doc.text(num||tkNum(),40,21,{align:'center'});
+  // Línea punteada
+  doc.setDrawColor(180);doc.setLineDash([1.5,1.5]);
+  doc.line(5,24,75,24);doc.setLineDash([]);
+  let y=31;
+  const rows=[
+    ['Placa:',reg.placa],
+    ['Categoria:',`${reg.cat} - ${ci.n}`],
+    ['Fecha:',fmtD(reg.fecha)],
+    ['Hora ingreso:',reg.hora||'—'],
+    ['Turno:',reg.turno||'—'],
+    ['Tipo de pago:',reg.tipo],
+  ];
+  if(reg.obs)rows.push(['Observacion:',reg.obs]);
+  rows.forEach(([l,v])=>{
+    doc.setFontSize(9);doc.setFont('helvetica','normal');doc.setTextColor(100);
+    doc.text(l,7,y);
+    doc.setFont('helvetica','bold');doc.setTextColor(30);
+    const lines=doc.splitTextToSize(String(v),38);
+    doc.text(lines,42,y);
+    y+=lines.length>1?lines.length*5:6;
+  });
+  // Línea punteada
+  doc.setDrawColor(180);doc.setLineDash([1.5,1.5]);
+  doc.line(5,y+2,75,y+2);doc.setLineDash([]);y+=8;
+  // Total
+  doc.setFillColor(26,37,64);doc.roundedRect(5,y-5,70,12,2,2,'F');
+  doc.setFontSize(11);doc.setFont('helvetica','bold');doc.setTextColor(255,255,255);
+  doc.text('TOTAL COBRADO:',10,y+3);
+  doc.text(fmt(reg.monto),75,y+3,{align:'right'});
+  y+=16;
+  // Footer
+  doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(150);
+  doc.text('Cochera Huascar - Lima, Peru',40,y,{align:'center'});
+  doc.text('Gracias por su preferencia!',40,y+5,{align:'center'});
+  return doc;
+}
+
+function descargarPDF(){
+  if(!_tkData)return;
+  const doc=generarPDF(_tkData.reg,_tkData.num);
+  if(doc){
+    doc.save(`Ticket_${_tkData.reg.placa}_${_tkData.reg.fecha}.pdf`);
+    toast('📄 PDF descargado correctamente');
+  }
+}
+
+function enviarWA(){
+  if(!_tkData)return;
+  // Generar y descargar PDF
+  const doc=generarPDF(_tkData.reg,_tkData.num);
+  if(doc){
+    doc.save(`Ticket_Cochera_${_tkData.reg.placa}.pdf`);
+    toast('📄 PDF descargado — adjúntalo en WhatsApp');
+  }
+  // Abrir WhatsApp con texto
+  setTimeout(()=>{
+    let cel=_tkData.cel||'';
+    if(!cel)cel=prompt('📱 Número WhatsApp del cliente\n(Ej: 51987654321 — con código de país):');
+    if(!cel||!cel.trim())return;
+    cel=cel.replace(/\D/g,'');
+    window.open(`https://wa.me/${cel}?text=${encodeURIComponent(_tkData.txt)}`,'_blank');
+  },600);
+}
+
+// ══ SEGMENTADORES STATE ══
+const SEG={
+  h:{fecha:'',fechaExacta:'',cat:'',tipo:'',turno:'',placa:''},
+  r:{periodo:'',cat:'',tipo:''}
+};
+
+function setSeg(scope,key,val){
+  SEG[scope][key]=val;
+  // Si se elige fecha exacta, limpiar filtro rápido de fecha
+  if(key==='fechaExacta'&&val)SEG[scope]['fecha']='';
+  if(key==='fecha'&&val){SEG[scope]['fechaExacta']='';document.getElementById('s-fecha').value='';}
+  // Actualizar estilos de pills
+  document.querySelectorAll(`#page-${scope==='h'?'historial':'resumen'} .seg-pill`).forEach(btn=>{
+    const oc=btn.getAttribute('onclick')||'';
+    const m=oc.match(/setSeg\('.\','(\w+)','([^']*)'\)/);
+    if(m){
+      const [,k,v]=m;
+      if(k===key)btn.classList.toggle('active',v===val);
+    }
+  });
+  if(scope==='h'){renderHist();}
+  else{renderResumen();}
+}
+
+function clearSegs(scope){
+  Object.keys(SEG[scope]).forEach(k=>SEG[scope][k]='');
+  if(scope==='h'){
+    document.getElementById('s-placa').value='';
+    document.getElementById('s-fecha').value='';
+  }
+  document.querySelectorAll(`#page-${scope==='h'?'historial':'resumen'} .seg-pill`).forEach(btn=>{
+    const oc=btn.getAttribute('onclick')||'';
+    const m=oc.match(/setSeg\('.\','(\w+)','([^']*)'\)/);
+    if(m){const[,k,v]=m;btn.classList.toggle('active',v==='');}
+  });
+  if(scope==='h')renderHist();
+  else renderResumen();
+}
+
+// ══ HISTORIAL ══
+function renderHist(){
+  // Repoblar select de fechas
+  const sf=document.getElementById('s-fecha');
+  const fxs=[...new Set(data.map(d=>d.fecha))].sort().reverse();
+  const selVal=sf.value;
+  sf.innerHTML='<option value="">Fecha exacta…</option>';
+  fxs.forEach(f=>{const o=document.createElement('option');o.value=f;o.textContent=fmtD(f);sf.appendChild(o);});
+  sf.value=selVal||SEG.h.fechaExacta||'';
+
+  renderCats('cat-hist',data);
+
+  const hoy=limaDateStr();
+  const ayer=new Date(limaDate());ayer.setDate(ayer.getDate()-1);const ayerStr=ayer.toISOString().slice(0,10);
+  const ws=getWeekStart(),ms=getMonthStart();
+  let fil=[...data].reverse();
+
+  // Filtro fecha rápida
+  if(SEG.h.fecha==='hoy')fil=fil.filter(d=>d.fecha===hoy);
+  else if(SEG.h.fecha==='ayer')fil=fil.filter(d=>d.fecha===ayerStr);
+  else if(SEG.h.fecha==='semana')fil=fil.filter(d=>d.fecha>=ws&&d.fecha<=hoy);
+  else if(SEG.h.fecha==='mes')fil=fil.filter(d=>d.fecha>=ms&&d.fecha<=hoy);
+  // Filtro fecha exacta
+  if(SEG.h.fechaExacta)fil=fil.filter(d=>d.fecha===SEG.h.fechaExacta);
+  // Otros filtros
+  if(SEG.h.cat)fil=fil.filter(d=>d.cat===SEG.h.cat);
+  if(SEG.h.tipo)fil=fil.filter(d=>d.tipo===SEG.h.tipo);
+  if(SEG.h.turno)fil=fil.filter(d=>d.turno===SEG.h.turno);
+  if(SEG.h.placa)fil=fil.filter(d=>d.placa.includes(SEG.h.placa));
+
+  const cntEl=document.getElementById('h-count');
+  if(cntEl)cntEl.textContent=`${fil.length} registro${fil.length!==1?'s':''}`;
+
+  let item=fil.length;
+  document.getElementById('tb-hist').innerHTML=fil.length
+    ?fil.map(r=>`<tr>
+      <td class="mono">${item--}</td>
+      <td class="mono"><strong>${r.placa}</strong></td>
+      <td>${catBadge(r.cat)}</td>
+      <td>${fmtD(r.fecha)}</td>
+      <td class="mono">${r.hora||'—'}</td>
+      <td>${tipBadge(r.tipo)}</td>
+      <td style="font-size:10px;color:var(--text2)">${r.turno||'—'}</td>
+      <td class="mono"><strong>${fmt(r.monto)}</strong></td>
+      <td style="font-size:10px;color:var(--text3)">${r.obs||'—'}</td>
+      <td><button class="btn btn-teal btn-sm" onclick="tkDesdeHist(${r.id})">🎫</button></td>
+      <td><button class="btn btn-edit btn-sm" onclick="pedirPinAccion(${r.id},'editar')">✏️</button></td>
+      <td><button class="btn btn-danger btn-sm" onclick="pedirPinAccion(${r.id},'eliminar')">🗑️</button></td>
+    </tr>`).join('')
+    :`<tr><td colspan="12" style="text-align:center;color:var(--text3);padding:22px">Sin registros con estos filtros</td></tr>`;
+}
+
+// ══ EXPORT EXCEL (real .xlsx con SheetJS) ══
+function exportarExcel(){
+  if(!window.XLSX){alert('SheetJS no disponible — exportando CSV…');exportarCSV();return;}
+  const hdrs=['ÍTEM','PLACA','CATEGORÍA','DESCRIPCIÓN CAT.','FECHA','DÍA','HORA','TIPO PAGO','TURNO','MONTO (S/)','OBSERVACIÓN','CELULAR'];
+  let rows=[...data].sort((a,b)=>a.id-b.id);
+  const wsData=[hdrs];
+  rows.forEach((d,i)=>{
+    wsData.push([
+      i+1,
+      d.placa,
+      d.cat,
+      CAT[d.cat]?.n||'',
+      fmtD(d.fecha),
+      getDia(d.fecha),
+      d.hora||'',
+      d.tipo,
+      d.turno||'',
+      Number(d.monto),
+      d.obs||'',
+      d.cel||''
+    ]);
+  });
+  // Fila de totales
+  wsData.push(['TOTALES','','','','','','',' ','',data.reduce((a,b)=>a+b.monto,0),'','']);
+  const ws=XLSX.utils.aoa_to_sheet(wsData);
+  // Anchos de columna
+  ws['!cols']=[{wch:6},{wch:12},{wch:6},{wch:22},{wch:12},{wch:12},{wch:8},{wch:12},{wch:14},{wch:12},{wch:30},{wch:16}];
+  // Estilo de encabezado (fila 1)
+  const hdrRange=XLSX.utils.decode_range('A1:L1');
+  for(let C=hdrRange.s.c;C<=hdrRange.e.c;C++){
+    const addr=XLSX.utils.encode_cell({r:0,c:C});
+    if(!ws[addr])ws[addr]={};
+    ws[addr].s={font:{bold:true},fill:{fgColor:{rgb:'1A2540'}},alignment:{horizontal:'center'}};
+  }
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,'Registros',ws);
+  XLSX.writeFile(wb,`Cochera_Huascar_${limaDateStr()}.xlsx`);
+  toast('📊 Excel exportado correctamente ✅');
+}
+
+function exportarCSV(){
+  const hdrs=['ÍTEM','PLACA','CATEGORÍA','DESCRIPCIÓN','FECHA','DÍA','HORA','TIPO PAGO','TURNO','MONTO (S/)','OBSERVACIÓN'];
+  let rows=[...data].sort((a,b)=>a.id-b.id);
+  const lines=rows.map((d,i)=>[
+    i+1,d.placa,d.cat,CAT[d.cat]?.n||'',
+    fmtD(d.fecha),getDia(d.fecha),d.hora||'',d.tipo,d.turno||'',
+    Number(d.monto).toFixed(2),d.obs||''
+  ].map(v=>`"${String(v).replace(/"/g,'""')}"`).join(','));
+  const csv='\uFEFF'+[hdrs.join(','),...lines].join('\r\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download=`Cochera_Huascar_${limaDateStr()}.csv`;a.click();
+  toast('📊 CSV exportado ✅');
+}
+
+function exportarExcelResumen(){
+  if(!window.XLSX){toast('SheetJS no disponible','orange');return;}
+  const hdrs=['FECHA','DÍA','VEH. TOTAL','L (MOTO)','M (PASAJ.)','N (CARGA)','O (REMOLQUE)','EFECTIVO (S/)','YAPE (S/)','CRÉDITO (S/)','TOTAL (S/)'];
+  const bd={};
+  data.forEach(d=>{
+    if(!bd[d.fecha])bd[d.fecha]={n:0,ef:0,yp:0,cr:0,L:0,M:0,N:0,O:0};
+    bd[d.fecha].n++;
+    if(d.tipo==='CONTADO')bd[d.fecha].ef+=d.monto;
+    else if(d.tipo==='YAPE')bd[d.fecha].yp+=d.monto;
+    else bd[d.fecha].cr+=d.monto;
+    if(bd[d.fecha][d.cat]!==undefined)bd[d.fecha][d.cat]++;
+  });
+  const wsData=[hdrs];
+  Object.keys(bd).sort().forEach(f=>{
+    const b=bd[f];
+    wsData.push([fmtD(f),getDia(f),b.n,b.L,b.M,b.N,b.O,b.ef,b.yp,b.cr,b.ef+b.yp]);
+  });
+  const ws=XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols']=[{wch:12},{wch:12},{wch:10},{wch:10},{wch:12},{wch:10},{wch:12},{wch:14},{wch:12},{wch:12},{wch:12}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,'Resumen',ws);
+  XLSX.writeFile(wb,`Cochera_Resumen_${limaDateStr()}.xlsx`);
+  toast('📊 Resumen Excel exportado ✅');
+}
+
+// ══ PIN ADMIN ══
+let _pinBuf='',_pinCb=null,_pinId=null,_pinAccion=null;
+
+function pedirPinAccion(id,accion){
+  _pinId=id;_pinAccion=accion;
+  _pinCb=accion==='editar'?()=>abrirEditar(id):()=>eliminar(id);
+  _pinBuf='';
+  ['pd0','pd1','pd2','pd3'].forEach(i=>document.getElementById(i).classList.remove('filled'));
+  document.getElementById('pin-err').textContent='';
+  const lbl=document.getElementById('pin-label');
+  if(lbl)lbl.textContent=accion==='editar'?'🔐 Ingresa el PIN para editar este registro':'🗑️ Ingresa el PIN para eliminar este registro';
+  document.getElementById('m-pin').classList.add('open');
+}
+
+// mantener compatibilidad con llamada original
+function pedirPin(id){pedirPinAccion(id,'eliminar');}
+
+function pk(k){
+  if(k==='C'){_pinBuf=_pinBuf.slice(0,-1);}
+  else if(k==='OK'){
+    if(_pinBuf===ADMIN_PIN){cerrarM('m-pin');if(_pinCb){_pinCb();_pinCb=null;}}
+    else{document.getElementById('pin-err').textContent='PIN incorrecto.';_pinBuf='';}
+  } else if(_pinBuf.length<4){_pinBuf+=k;}
+  ['pd0','pd1','pd2','pd3'].forEach((id,i)=>document.getElementById(id).classList.toggle('filled',i<_pinBuf.length));
+}
+
+function eliminar(id){
+  if(!confirm('¿Eliminar definitivamente este registro?'))return;
+  data=data.filter(d=>d.id!==id);
+  svD(data);
+  fbDel(id);
+  renderHist();updNotif();
+  toast('🗑️ Eliminado','red');
+}
+
+// ══ EDITAR REGISTRO ══
+let _editId=null;
+
+function abrirEditar(id){
+  const rec=data.find(d=>d.id===id);
+  if(!rec)return;
+  _editId=id;
+  document.getElementById('ed-id-label').textContent=id;
+  document.getElementById('ed-placa').value=rec.placa;
+  document.getElementById('ed-cat').value=rec.cat;
+  document.getElementById('ed-tipo').value=rec.tipo;
+  document.getElementById('ed-monto').value=rec.monto;
+  document.getElementById('ed-fecha').value=rec.fecha;
+  document.getElementById('ed-hora').value=rec.hora||'';
+  document.getElementById('ed-turno').value=rec.turno||'Turno Día';
+  document.getElementById('ed-obs').value=rec.obs||'';
+  document.getElementById('ed-cel').value=rec.cel||'';
+  document.getElementById('m-editar').classList.add('open');
+}
+
+function guardarEdicion(){
+  if(!_editId)return;
+  const idx=data.findIndex(d=>d.id===_editId);
+  if(idx===-1)return;
+  const placa=document.getElementById('ed-placa').value.trim().toUpperCase();
+  const cat=document.getElementById('ed-cat').value;
+  const tipo=document.getElementById('ed-tipo').value;
+  const monto=parseFloat(document.getElementById('ed-monto').value);
+  const fecha=document.getElementById('ed-fecha').value;
+  const hora=document.getElementById('ed-hora').value;
+  const turno=document.getElementById('ed-turno').value;
+  const obs=document.getElementById('ed-obs').value.trim();
+  const cel=document.getElementById('ed-cel').value.trim();
+  if(!placa||!cat||!tipo||isNaN(monto)||!fecha){toast('⚠️ Completa los campos requeridos','orange');return;}
+  data[idx]={...data[idx],placa,cat,tipo,monto,fecha,hora,turno,obs,cel};
+  svD(data);
+  cerrarM('m-editar');
+  renderHist();updNotif();
+  toast('✏️ Registro #'+_editId+' editado correctamente');
+  _editId=null;
+}
+
+// ══ CRÉDITOS ══
+function calcCr(placa){
+  const crs=data.filter(d=>d.placa===placa&&d.tipo==='CRÉDITO');
+  const abs=abonos.filter(a=>a.placa===placa);
+  const td=crs.reduce((s,d)=>s+d.monto,0),ta=abs.reduce((s,a)=>s+a.monto,0);
+  const saldo=Math.max(0,td-ta);
+  const fm=crs.length?crs.map(d=>d.fecha).sort()[0]:null;
+  return{placa,crs,abs,td,ta,saldo,fm,dias:fm?diasD(fm):0};
+}
+function allCr(){return[...new Set(data.filter(d=>d.tipo==='CRÉDITO').map(d=>d.placa))].map(calcCr);}
+function renderCreditos(){
+  const todos=allCr(),deu=todos.filter(c=>c.saldo>0).sort((a,b)=>b.dias-a.dias),ok=todos.filter(c=>c.saldo<=0);
+  const td=deu.reduce((a,b)=>a+b.saldo,0),mx=deu.length?Math.max(...deu.map(c=>c.dias)):0;
+  document.getElementById('cr-td').textContent=fmt(td);
+  document.getElementById('cr-nv').textContent=deu.length;
+  document.getElementById('cr-ok').textContent=ok.length;
+  document.getElementById('cr-dm').textContent=mx+'d';
+  let html='';
+  if(deu.length){
+    html+=`<div class="chart-card"><div class="chart-title">⚠️ Deudas pendientes (${deu.length})</div><div class="table-wrap"><table><thead><tr><th>Placa</th><th>Cat.</th><th>Deuda</th><th>Abonado</th><th>Saldo</th><th>Desde</th><th>Días</th><th>%</th><th>Acciones</th></tr></thead><tbody>`;
+    deu.forEach(c=>{
+      const cat=data.find(d=>d.placa===c.placa)?.cat||'M';
+      const pct=c.td>0?Math.min(100,(c.ta/c.td)*100):0;
+      html+=`<tr><td class="mono"><strong style="cursor:pointer;color:var(--accent2);text-decoration:underline" onclick="irBuscar('${c.placa}')">${c.placa}</strong></td>
+        <td>${catBadge(cat)}</td><td class="mono">${fmt(c.td)}</td>
+        <td class="mono" style="color:var(--green)">${fmt(c.ta)}</td>
+        <td class="mono"><strong style="color:var(--red)">${fmt(c.saldo)}</strong></td>
+        <td>${fmtD(c.fm)}</td><td>${diasBadge(c.dias)}</td>
+        <td><div class="pb-wrap" style="width:55px"><div class="pb" style="width:${pct}%;background:var(--green)"></div></div><div style="font-size:8px;color:var(--text3)">${pct.toFixed(0)}%</div></td>
+        <td style="display:flex;gap:4px"><button class="btn btn-orange btn-sm" onclick="abrirAbono('${c.placa}')">💳</button><button class="btn btn-ghost btn-sm" onclick="irBuscar('${c.placa}')">🔍</button></td></tr>`;
+    });
+    html+=`</tbody></table></div></div>`;
+  } else html+=`<div class="empty-st"><div>🎉</div>¡Sin deudas pendientes!</div>`;
+  if(ok.length){
+    html+=`<div class="chart-card" style="margin-top:13px"><div class="chart-title">✅ Al día (${ok.length})</div><div class="table-wrap"><table><thead><tr><th>Placa</th><th>Cat.</th><th>Total crédito</th><th>Total abonado</th><th>Estado</th><th></th></tr></thead><tbody>`;
+    ok.forEach(c=>{
+      const cat=data.find(d=>d.placa===c.placa)?.cat||'M';
+      html+=`<tr><td class="mono"><strong style="cursor:pointer;color:var(--accent2)" onclick="irBuscar('${c.placa}')">${c.placa}</strong></td><td>${catBadge(cat)}</td><td class="mono">${fmt(c.td)}</td><td class="mono" style="color:var(--green)">${fmt(c.ta)}</td><td><span class="badge pagado">✅ AL DÍA</span></td><td><button class="btn btn-ghost btn-sm" onclick="irBuscar('${c.placa}')">🔍</button></td></tr>`;
+    });
+    html+=`</tbody></table></div></div>`;
+  }
+  document.getElementById('cr-lista').innerHTML=html;updNotif();
+}
+
+// ══ BUSCAR ══
+function buscarPlaca(){
+  const q=document.getElementById('bi-placa').value.trim().toUpperCase();
+  const div=document.getElementById('buscar-res');
+  if(!q){div.innerHTML='';return;}
+  const regs=data.filter(d=>d.placa===q);
+  if(!regs.length){div.innerHTML=`<div class="empty-st"><div>🔍</div>No hay registros para <strong>${q}</strong></div>`;return;}
+  const c=calcCr(q),cat=regs[0]?.cat||'M',ci=CAT[cat]||{n:'?',e:'🚗'};
+  const totP=regs.filter(d=>d.tipo!=='CRÉDITO').reduce((a,b)=>a+b.monto,0);
+  const fs=regs.map(d=>d.fecha).sort();
+  let estB=c.crs.length===0?`<span class="badge contado">✅ Sin crédito</span>`:
+    c.saldo<=0?`<span class="badge pagado">✅ AL DÍA</span>`:
+    c.ta>0?`<span class="badge parcial">⚡ PARCIAL — debe ${fmt(c.saldo)}</span>`:
+    `<span class="badge pendiente">⚠️ DEBE ${fmt(c.saldo)}</span>`;
+  const evs=[
+    ...regs.map(r=>({f:r.fecha,h:r.hora||'',t:r.tipo==='CRÉDITO'?'cred':'pago',
+      desc:r.tipo==='CRÉDITO'?`Ingresó en crédito${r.obs?' — '+r.obs:''}`:`Pagó (${r.tipo})${r.obs?' — '+r.obs:''}`,
+      m:r.monto,col:r.tipo==='CRÉDITO'?'#ef4444':r.tipo==='YAPE'?'#a855f7':'#22c55e'})),
+    ...c.abs.map(a=>({f:a.fecha,h:'',t:'abono',desc:`✅ Abono${a.obs?' — '+a.obs:''}`,m:a.monto,col:'#22c55e'}))
+  ].sort((a,b)=>a.f.localeCompare(b.f)||a.h.localeCompare(b.h));
+  div.innerHTML=`<div class="vcard">
+    <div class="vcard-hdr"><div class="placa-tag">${q}</div>${catBadge(cat)}<span style="font-size:11px;color:var(--text2)">${ci.n}</span>${estB}${c.saldo>0?diasBadge(c.dias)+' deuda':''}</div>
+    <div class="vstat-grid">
+      <div class="vstat"><div class="vstat-val">${regs.length}</div><div class="vstat-lbl">Visitas</div></div>
+      <div class="vstat"><div class="vstat-val" style="color:var(--green)">${fmt(totP)}</div><div class="vstat-lbl">Total pagado</div></div>
+      <div class="vstat"><div class="vstat-val" style="color:var(--red)">${fmt(c.td)}</div><div class="vstat-lbl">En crédito</div></div>
+      <div class="vstat"><div class="vstat-val" style="color:${c.saldo>0?'var(--red)':'var(--green)'}"> ${fmt(c.saldo)}</div><div class="vstat-lbl">Saldo</div></div>
+      <div class="vstat"><div class="vstat-val">${fmtD(fs[0])}</div><div class="vstat-lbl">Primera visita</div></div>
+      <div class="vstat"><div class="vstat-val">${fmtD(fs[fs.length-1])}</div><div class="vstat-lbl">Última visita</div></div>
+    </div>
+    ${c.saldo>0?`<div class="cred-alert">⚠️ <strong>Deuda:</strong> ${fmt(c.saldo)} — ${diasBadge(c.dias)} desde ${fmtD(c.fm)}</div>`:''}
+    ${c.saldo>0&&c.td>0?`<div style="margin-bottom:12px"><div style="font-size:8px;color:var(--text3);margin-bottom:3px">PROGRESO ${c.td>0?((c.ta/c.td)*100).toFixed(0):0}%</div><div class="pb-wrap" style="height:8px"><div class="pb" style="width:${c.td>0?Math.min(100,(c.ta/c.td)*100):0}%;background:var(--green)"></div></div></div>`:''}
+    <hr class="div">
+    <div style="display:flex;gap:9px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+      <div style="font-size:12px;font-weight:600">📜 Historial</div>
+      ${c.saldo>0?`<button class="btn btn-orange btn-sm" onclick="abrirAbono('${q}')">💳 Abonar</button>`:`<span class="badge pagado" style="padding:5px 11px">✅ Sin deuda</span>`}
+    </div>
+    <div class="timeline">${evs.map(e=>`
+      <div class="tl-item"><div class="tl-dot" style="background:${e.col}"></div>
+      <div class="tl-c"><div class="tl-date">${fmtD(e.f)}${e.h?' · '+e.h:''}</div>
+      <div class="tl-desc">${e.desc}</div>
+      <div class="tl-amt" style="color:${e.col}">${e.t==='cred'?'− ':'+ '}${fmt(e.m)}</div></div></div>`).join('')}</div>
+  </div>`;
+}
+function limpBuscar(){document.getElementById('bi-placa').value='';document.getElementById('buscar-res').innerHTML='';}
+function irBuscar(p){
+  document.getElementById('bi-placa').value=p;
+  showPage('buscar');
+  document.querySelectorAll('.nav-btn').forEach(b=>{if(b.getAttribute('onclick')&&b.getAttribute('onclick').includes("'buscar'"))b.classList.add('active');else b.classList.remove('active');});
+  buscarPlaca();
+}
+
+// ══ ABONO ══
+function abrirAbono(placa){
+  const c=calcCr(placa);
+  document.getElementById('ma-placa').value=placa;
+  document.getElementById('ma-placa-s').value=placa;
+  document.getElementById('ma-saldo').value=fmt(c.saldo);
+  document.getElementById('ma-monto').value='';
+  document.getElementById('ma-obs').value='';
+  document.getElementById('ma-fecha').value=limaDateStr();
+  document.getElementById('m-abono').classList.add('open');
+  setTimeout(()=>document.getElementById('ma-monto').focus(),100);
+}
+function confirmarAbono(){
+  const placa=document.getElementById('ma-placa').value;
+  const monto=parseFloat(document.getElementById('ma-monto').value)||0;
+  const fecha=document.getElementById('ma-fecha').value;
+  const obs=document.getElementById('ma-obs').value.trim();
+  if(monto<=0){alert('Monto inválido.');return;}
+  const c=calcCr(placa),esCan=monto>=c.saldo;
+  abonos.push({placa,fecha,monto,obs:obs||(esCan?'Cancelación total':'Abono parcial')});
+  svAb(abonos);cerrarM('m-abono');updNotif();
+  toast(esCan?`🎉 Deuda cancelada — ${placa}`:`✅ Abono ${fmt(monto)} — ${placa}`);
+  const pg=document.querySelector('.page.active').id.replace('page-','');
+  if(pg==='creditos')renderCreditos();
+  if(pg==='buscar')buscarPlaca();
+  if(pg==='dashboard')renderDash();
+}
+
+// ══ RESUMEN ══
+function renderResumen(){
+  renderCats('cat-res',data);
+  const hoy=limaDateStr();
+  const ws=getWeekStart(),ms=getMonthStart();
+  const lms=getLastMonthStart(),lme=getLastMonthEnd();
+
+  let srcData=[...data];
+  // Filtro período
+  if(SEG.r.periodo==='semana')srcData=srcData.filter(d=>d.fecha>=ws&&d.fecha<=hoy);
+  else if(SEG.r.periodo==='mes')srcData=srcData.filter(d=>d.fecha>=ms&&d.fecha<=hoy);
+  else if(SEG.r.periodo==='mes_ant')srcData=srcData.filter(d=>d.fecha>=lms&&d.fecha<=lme);
+  // Filtro cat
+  if(SEG.r.cat)srcData=srcData.filter(d=>d.cat===SEG.r.cat);
+  // Filtro tipo
+  if(SEG.r.tipo)srcData=srcData.filter(d=>d.tipo===SEG.r.tipo);
+
+  const bd={};
+  srcData.forEach(d=>{
+    if(!bd[d.fecha])bd[d.fecha]={n:0,ef:0,yp:0,cr:0,L:0,M:0,N:0,O:0};
+    bd[d.fecha].n++;
+    if(d.tipo==='CONTADO')bd[d.fecha].ef+=d.monto;
+    else if(d.tipo==='YAPE')bd[d.fecha].yp+=d.monto;
+    else bd[d.fecha].cr+=d.monto;
+    if(bd[d.fecha][d.cat]!==undefined)bd[d.fecha][d.cat]++;else bd[d.fecha].M++;
+  });
+  const fs=[...Object.keys(bd).sort().reverse()];
+  let rows='',tN=0,tE=0,tY=0,tC=0;
+  fs.forEach(f=>{
+    const b=bd[f];tN+=b.n;tE+=b.ef;tY+=b.yp;tC+=b.cr;
+    rows+=`<tr>
+      <td>${fmtD(f)}</td><td>${getDia(f)}</td><td style="text-align:center"><strong>${b.n}</strong></td>
+      <td style="text-align:center;color:#f97316">${b.L}</td><td style="text-align:center;color:#60a5fa">${b.M}</td>
+      <td style="text-align:center;color:#c084fc">${b.N}</td><td style="text-align:center;color:#2dd4bf">${b.O}</td>
+      <td class="mono">${fmt(b.ef)}</td><td class="mono">${fmt(b.yp)}</td>
+      <td class="mono" style="color:var(--red)">${fmt(b.cr)}</td>
+      <td class="mono"><strong>${fmt(b.ef+b.yp)}</strong></td>
+    </tr>`;
+  });
+  if(fs.length)
+    rows+=`<tr style="background:rgba(59,130,246,.1);font-weight:600"><td colspan="2" style="text-align:right">TOTAL</td><td style="text-align:center">${tN}</td><td colspan="4"></td><td class="mono">${fmt(tE)}</td><td class="mono">${fmt(tY)}</td><td class="mono" style="color:var(--red)">${fmt(tC)}</td><td class="mono">${fmt(tE+tY)}</td></tr>`;
+  else
+    rows=`<tr><td colspan="11" style="text-align:center;color:var(--text3);padding:22px">Sin registros con estos filtros</td></tr>`;
+  document.getElementById('tb-resumen').innerHTML=rows;
+}
+
+// ══ MODALS ══
+function cerrarM(id){document.getElementById(id).classList.remove('open');}
+
+// ══ TOAST ══
+function toast(msg,tipo='green'){
+  const t=document.getElementById('toast');t.textContent=msg;
+  t.style.background=tipo==='red'?'var(--red)':tipo==='orange'?'var(--orange)':'var(--green)';
+  t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+// ══ PWA ══
+let _dp;
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();_dp=e;document.getElementById('install-banner').style.display='flex';});
+  window.addEventListener('appinstalled',()=>{document.getElementById('install-banner').style.display='none';});
+}
+window.installApp=function(){if(!_dp)return;_dp.prompt();_dp.userChoice.then(()=>{_dp=null;document.getElementById('install-banner').style.display='none';});};
+
+// ══ INIT ══
+initForm();
+renderDash();
+</script>
+</body>
+</html>
